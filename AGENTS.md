@@ -1,7 +1,7 @@
 # Repository Guidelines
 
 **Status:** Active
-**Last Updated:** 2026-09-07
+**Last Updated:** 2026-11-04
 
 ## Structure & Modules
 
@@ -39,4 +39,12 @@ uv run mypy src/notebooklm
 - Prefer `--json` output and pass explicit notebook IDs instead of relying on stateful `notebooklm use`.
 - Isolate concurrent runs with `NOTEBOOKLM_PROFILE=agent-<id>` (`~/.notebooklm/profiles/<name>/`) or `NOTEBOOKLM_HOME=/tmp/agent-<id>`.
 - In headless environments, authenticate with `notebooklm login --browser-cookies <browser>` (requires `pip install "notebooklm-py[cookies]"`).
+
+## Upstream Tracking (fork of teng-lin/notebooklm-py)
+
+- Branches: `upstream-mirror` is pure upstream (exactly `upstream/main`, never commit to it). `main` = `upstream-mirror` + local additive stack. `origin/main` is the pushed integration branch.
+- Local-only (safe to touch): `backend/`, `mcp-server/`, `scripts/podcast_*` + `scripts/podcast_queue/`, `tests/unit/test_podcast_*`, `docs/podcast*` + `docs/notes/podcast-*`, `.claude/workflows/podcast-*`, `DEPLOYMENT.md`, `.mcp.json.example`. As of 2026-11-04: 136/138 files vs upstream are local-only, 0 in `src/`.
+- Upstream-owned (do not edit in `main`): `src/`, root `pyproject.toml` / `uv.lock`, `CHANGELOG.md`, `tests/` (except `test_podcast_*`), upstream `docs/`, `.github/` (except `upstream-sync.yml`). Only known overlaps: `.gitignore`, `docs/configuration.md` — edit sparingly, expect conflicts.
+- Sync (rebase, not merge): `git fetch upstream`, `git checkout upstream-mirror && git reset --hard upstream/main`, `git checkout main`, stash dirty locks, `git branch backup-main-pre-rebase-YYYYMMDD`, `git rebase upstream-mirror`, restore stash, verify `git merge-base main upstream-mirror == upstream-mirror` (0 behind). Upstream bugfixes to `src/` go on separate `fix/upstream-*` branches for PR upstream, never mixed into the local stack.
+- Push after rebase diverges from `origin/main` by design — use `git push --force-with-lease origin main`, never plain `--force`.
 
