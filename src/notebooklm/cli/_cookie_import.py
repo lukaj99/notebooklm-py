@@ -12,6 +12,7 @@ directly), so they live beside the command rather than in ``cli/services/``.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ def _read_auth_json_input(path: str) -> Any:
     """Read a cookie JSON payload from a file path or stdin (``-``)."""
     try:
         if path == "-":
-            return json.loads(click.get_text_stream("stdin").read())
+            return json.loads(sys.stdin.read())
         return json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
     except UnicodeDecodeError as exc:
         raise click.ClickException(  # cli-input-validation: import-cookies text decode failure

@@ -119,8 +119,8 @@ class TestMcpManifest:
         for name in ("notebook_delete", "source_delete", "studio_delete"):
             tool = by_name[name]
             assert tool.annotations is not None, f"{name} has no annotations"
-            assert tool.annotations.destructiveHint is True, f"{name} missing destructiveHint"
-            assert "confirm" in tool.inputSchema.get("properties", {}), (
+            assert tool.annotations.destructive_hint is True, f"{name} missing destructiveHint"
+            assert "confirm" in tool.input_schema.get("properties", {}), (
                 f"{name} must expose a 'confirm' parameter"
             )
 
@@ -128,7 +128,7 @@ class TestMcpManifest:
         for name in ("notebook_list", "source_list", "studio_list", "server_info"):
             tool = by_name[name]
             assert tool.annotations is not None, f"{name} has no annotations"
-            assert tool.annotations.readOnlyHint is True, f"{name} missing readOnlyHint"
+            assert tool.annotations.read_only_hint is True, f"{name} missing readOnlyHint"
 
 
 @requires_auth

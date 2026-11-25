@@ -283,7 +283,7 @@ async def test_studio_list_kind_enum_matches_studio_kinds(mcp_list_tools) -> Non
     from notebooklm.mcp.tools._studio_items import STUDIO_KINDS
 
     tools = await mcp_list_tools()
-    schema = next(t for t in tools if t.name == "studio_list").inputSchema
+    schema = next(t for t in tools if t.name == "studio_list").input_schema
     enum = _schema_enum(schema["properties"]["kind"])
     assert enum == STUDIO_KINDS
     assert enum is not None and len(enum) == 12
@@ -1238,7 +1238,7 @@ def test_kind_options_match_core_maps() -> None:
 async def test_artifact_generate_exposes_new_option_params(mcp_list_tools) -> None:
     """The agent-facing tool schema exposes every new per-kind option parameter."""
     tools = await mcp_list_tools()
-    schema = next(t for t in tools if t.name == "studio_generate").inputSchema
+    schema = next(t for t in tools if t.name == "studio_generate").input_schema
     properties = schema.get("properties", {})
     for param in (
         "video_format",
@@ -1263,7 +1263,7 @@ async def test_artifact_generate_option_params_expose_enums(mcp_list_tools) -> N
     /``difficulty`` are shared by quiz+flashcards (identical today — assert the union so
     a future flashcards-specific set is still covered)."""
     tools = await mcp_list_tools()
-    schema = next(t for t in tools if t.name == "studio_generate").inputSchema
+    schema = next(t for t in tools if t.name == "studio_generate").input_schema
     props = schema.get("properties", {})
 
     # Single-kind option params: enum == that kind's choice set.
@@ -1299,7 +1299,7 @@ async def test_artifact_generate_free_text_params_have_no_enum(mcp_list_tools) -
     Uses the same nested-aware ``_schema_enum`` helper so an accidental conversion that
     hid an ``enum`` inside an ``anyOf`` branch would still be caught."""
     tools = await mcp_list_tools()
-    schema = next(t for t in tools if t.name == "studio_generate").inputSchema
+    schema = next(t for t in tools if t.name == "studio_generate").input_schema
     props = schema.get("properties", {})
     assert _schema_enum(props["style_prompt"]) is None
     assert _schema_enum(props["language"]) is None

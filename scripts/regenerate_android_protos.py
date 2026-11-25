@@ -20,8 +20,8 @@ from collections.abc import Iterable
 from pathlib import Path, PurePath
 
 EXPECTED_DISTRIBUTIONS = {
-    "grpcio": "1.84.0",
-    "grpcio-tools": "1.84.0",
+    "grpcio": "1.85.4",
+    "grpcio-tools": "1.85.4",
     "protobuf": "7.36.2",
 }
 EXPECTED_PROTOC = "libprotoc 35.1"

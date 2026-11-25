@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import click
@@ -11,9 +12,9 @@ def read_stdin_text(*, source_label: str = "stdin") -> str:
     """Read all of stdin as UTF-8 text and strip surrounding whitespace.
 
     Centralizes the Unix ``-`` stdin convention used by ``ask``, ``note
-    create``, ``source add``, and ``--prompt-file -``. Uses
-    ``click.get_text_stream("stdin").read()`` so ``CliRunner.invoke(input=...)``
-    in tests is honored without monkey-patching ``sys.stdin``.
+    create``, ``source add``, and ``--prompt-file -``. Reads ``sys.stdin``
+    (``click.get_text_stream`` is deprecated since Click 8.5) which
+    ``CliRunner.invoke(input=...)`` replaces in tests.
 
     Args:
         source_label: Label used in error messages, e.g. ``"prompt file"``, so
@@ -26,7 +27,7 @@ def read_stdin_text(*, source_label: str = "stdin") -> str:
         click.ClickException: If stdin yields a non-UTF-8 byte sequence.
     """
     try:
-        text = click.get_text_stream("stdin").read()
+        text = sys.stdin.read()
     except UnicodeDecodeError as e:
         raise click.ClickException(  # cli-input-validation: stdin must decode as UTF-8 before command body runs
             f"{source_label} (stdin) is not valid UTF-8: {e}"

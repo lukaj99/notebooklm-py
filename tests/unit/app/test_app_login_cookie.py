@@ -466,9 +466,11 @@ def test_quiet_network_error_is_reraised_same_object(monkeypatch: pytest.MonkeyP
 #: ``cookie_import`` and ``cookie_jar`` were re-pinned when their canonical
 #: cookie-policy calls were routed through identity-equal ``auth`` facade
 #: aliases, preserving the CLI boundary without changing their behavior.
+#: ``cookie_import`` was re-pinned again when its stdin read moved from the
+#: Click-8.5-deprecated ``click.get_text_stream`` to ``sys.stdin``.
 _SEMANTIC_HASHES = {
     "login_cookie": "947db2110bdee3dfd58add7afef173e030c359c23db5f8abf4c298337ebf4390",
-    "cookie_import": "eae4f81f14a18dadfb980155145f9b77b00fd856f9f04fb4e21c654dbb466021",
+    "cookie_import": "93b05051e73024c99c023e51ebfbe756a5a142079c35082a615346f060501780",
     "browser_accounts": "0b4278d9971e3522be70481aa98d0dde869455be703aa8f24e61840fb16e79ed",
     "chromium_accounts": "3f7241d07681f66823c212bb3b8292caa59b65a402d022537b134ca3e6995c92",
     "cookie_domains": "a09898adcc9d4e9cba6308fd4bd8a13d36ca9a17bc462834eb27f5854d1e65c3",

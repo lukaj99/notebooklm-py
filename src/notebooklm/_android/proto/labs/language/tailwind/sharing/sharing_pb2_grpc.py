@@ -5,7 +5,7 @@ import warnings
 
 from notebooklm._android.proto.labs.language.tailwind.sharing import sharing_pb2 as labs_dot_language_dot_tailwind_dot_sharing_dot_sharing__pb2
 
-GRPC_GENERATED_VERSION = '1.84.0'
+GRPC_GENERATED_VERSION = '1.85.4'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 

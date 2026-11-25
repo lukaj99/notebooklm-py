@@ -36,21 +36,21 @@ def test_needs_confirmation_preserves_preview_identity_contents() -> None:
 
 def test_read_only_annotation() -> None:
     assert isinstance(READ_ONLY, ToolAnnotations)
-    assert READ_ONLY.readOnlyHint is True
+    assert READ_ONLY.read_only_hint is True
     # A read-only tool must not also be flagged destructive.
-    assert READ_ONLY.destructiveHint in (None, False)
+    assert READ_ONLY.destructive_hint in (None, False)
 
 
 def test_destructive_annotation() -> None:
     assert isinstance(DESTRUCTIVE, ToolAnnotations)
-    assert DESTRUCTIVE.destructiveHint is True
+    assert DESTRUCTIVE.destructive_hint is True
     # A destructive tool is not read-only.
-    assert DESTRUCTIVE.readOnlyHint in (None, False)
+    assert DESTRUCTIVE.read_only_hint in (None, False)
 
 
 def test_annotations_are_distinct() -> None:
     assert READ_ONLY is not DESTRUCTIVE
-    assert READ_ONLY.readOnlyHint != DESTRUCTIVE.readOnlyHint or READ_ONLY != DESTRUCTIVE
+    assert READ_ONLY.read_only_hint != DESTRUCTIVE.read_only_hint or READ_ONLY != DESTRUCTIVE
 
 
 def test_confirmed_legacy_references_emit_one_registered_warning() -> None:

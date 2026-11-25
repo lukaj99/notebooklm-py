@@ -159,9 +159,9 @@ async def test_destructive_tools_annotated_and_confirmable(name, tools_by_name) 
     """Every destructive tool carries destructiveHint AND a ``confirm`` param."""
     tool = tools_by_name[name]
     assert tool.annotations is not None, f"{name} has no annotations"
-    assert tool.annotations.destructiveHint is True, f"{name} missing destructiveHint"
-    assert tool.annotations.readOnlyHint is False, f"{name} must not be read-only"
-    properties = tool.inputSchema.get("properties", {})
+    assert tool.annotations.destructive_hint is True, f"{name} missing destructiveHint"
+    assert tool.annotations.read_only_hint is False, f"{name} must not be read-only"
+    properties = tool.input_schema.get("properties", {})
     assert "confirm" in properties, f"{name} must expose a 'confirm' parameter"
 
 
@@ -170,8 +170,8 @@ async def test_read_only_tools_annotated(name, tools_by_name) -> None:
     """Every read-only tool carries readOnlyHint (and is not destructive)."""
     tool = tools_by_name[name]
     assert tool.annotations is not None, f"{name} has no annotations"
-    assert tool.annotations.readOnlyHint is True, f"{name} missing readOnlyHint"
-    assert tool.annotations.destructiveHint is False, f"{name} must not be destructive"
+    assert tool.annotations.read_only_hint is True, f"{name} missing readOnlyHint"
+    assert tool.annotations.destructive_hint is False, f"{name} must not be destructive"
 
 
 async def test_read_only_and_destructive_are_disjoint() -> None:
@@ -188,7 +188,7 @@ async def test_confirm_gated_mutating_tools(name, tools_by_name) -> None:
     gate is on the widening direction only, so hosts must not treat them as deletes
     (``destructiveHint``) nor auto-allow them (``readOnlyHint``)."""
     tool = tools_by_name[name]
-    schema = tool.inputSchema
+    schema = tool.input_schema
     confirm = schema.get("properties", {}).get("confirm")
     assert confirm is not None, f"{name} must expose a 'confirm' parameter"
     assert confirm.get("type") == "boolean", f"{name} 'confirm' must be boolean"
@@ -198,21 +198,21 @@ async def test_confirm_gated_mutating_tools(name, tools_by_name) -> None:
     # satisfies "not destructive / not read-only". Fold None into falsy hints so the
     # assertion is unconditional (never vacuously skipped) rather than guarded.
     ann = tool.annotations
-    assert not (ann and ann.destructiveHint), f"{name} must not be destructiveHint"
-    assert not (ann and ann.readOnlyHint), f"{name} must not be read-only"
+    assert not (ann and ann.destructive_hint), f"{name} must not be destructiveHint"
+    assert not (ann and ann.read_only_hint), f"{name} must not be read-only"
 
 
 async def test_share_set_user_notify_defaults_false(tools_by_name) -> None:
     """``share_set_user`` defaults ``notify=False`` in its schema — an email is
     opt-in, not the default (guards the #1742 no-spam contract for schema readers)."""
-    notify = tools_by_name["share_set_user"].inputSchema.get("properties", {}).get("notify")
+    notify = tools_by_name["share_set_user"].input_schema.get("properties", {}).get("notify")
     assert notify is not None, "share_set_user must expose a 'notify' parameter"
     assert notify.get("default") is False, "share_set_user 'notify' must default to False"
 
 
 async def test_share_set_user_advertises_bounded_grants(tools_by_name) -> None:
     """Schema consumers can discover the supported recipient subset before invoking it."""
-    grants = tools_by_name["share_set_user"].inputSchema["properties"]["grants"]
+    grants = tools_by_name["share_set_user"].input_schema["properties"]["grants"]
     array = next(option for option in grants["anyOf"] if option.get("type") == "array")
     assert array["minItems"] == 1
     assert array["maxItems"] == 100
@@ -238,9 +238,9 @@ async def test_studio_rename_is_plain_mutating_tool(tools_by_name) -> None:
     assert "studio_rename" not in DESTRUCTIVE_TOOLS
     tool = tools_by_name["studio_rename"]
     if tool.annotations is not None:
-        assert not tool.annotations.readOnlyHint
-        assert not tool.annotations.destructiveHint
-    assert "confirm" not in tool.inputSchema.get("properties", {})
+        assert not tool.annotations.read_only_hint
+        assert not tool.annotations.destructive_hint
+    assert "confirm" not in tool.input_schema.get("properties", {})
 
 
 async def test_studio_retry_is_plain_mutating_tool(tools_by_name) -> None:
@@ -255,9 +255,9 @@ async def test_studio_retry_is_plain_mutating_tool(tools_by_name) -> None:
     assert "studio_retry" not in DESTRUCTIVE_TOOLS
     tool = tools_by_name["studio_retry"]
     if tool.annotations is not None:
-        assert not tool.annotations.readOnlyHint
-        assert not tool.annotations.destructiveHint
-    assert "confirm" not in tool.inputSchema.get("properties", {})
+        assert not tool.annotations.read_only_hint
+        assert not tool.annotations.destructive_hint
+    assert "confirm" not in tool.input_schema.get("properties", {})
 
 
 def _schema_enum_values(schema: Any) -> set[str]:
@@ -280,7 +280,7 @@ async def test_studio_download_advertises_artifact_id_and_format_enum(tools_by_n
     import json
 
     tool = tools_by_name["studio_download"]
-    properties = tool.inputSchema.get("properties", {})
+    properties = tool.input_schema.get("properties", {})
     assert "artifact_id" in properties, "studio_download must expose 'artifact_id'"
     assert "artifact" in properties, "studio_download must expose the 'artifact' name-or-id ref"
     assert "output_format" in properties, "studio_download must expose 'output_format'"

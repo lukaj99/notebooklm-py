@@ -250,9 +250,16 @@ class TestWindowsEventLoopPolicy:
     def _invoke_status(self, monkeypatch, tmp_path, platform, loop_value):
         """Run ``status`` on a simulated platform; return (result, fix installs)."""
         from click.testing import CliRunner
+        from filelock import FileLock
 
         from notebooklm.cli import runtime
         from notebooklm.notebooklm_cli import cli
+
+        # filelock 4.x lazily imports its platform backend on the first acquire
+        # (PEP 810). Warm it before faking win32, or the Windows backend (which
+        # needs ctypes.WinDLL) would be imported on Linux.
+        with FileLock(str(tmp_path / "warm.lock")):
+            pass
 
         installs = []
         monkeypatch.setattr(

@@ -310,7 +310,7 @@ async def test_source_list_status_filter_enum_parity(mcp_list_tools) -> None:
     ``Literal`` trips this guard.
     """
     tools = {t.name: t for t in await mcp_list_tools()}
-    status_schema = tools["source_list"].inputSchema["properties"]["status"]
+    status_schema = tools["source_list"].input_schema["properties"]["status"]
     # ``status: Literal[...] | None`` serializes as an ``anyOf`` of {enum} + {null}.
     # Pull the one branch that carries the enum list.
     enum_values = next(branch["enum"] for branch in status_schema["anyOf"] if "enum" in branch)
@@ -2140,7 +2140,7 @@ async def test_source_add_mime_type_has_no_schema_enum(mcp_list_tools) -> None:
     A future well-meaning narrowing to ``Literal`` (which would reject valid ``file`` MIME)
     fails here."""
     tools = {t.name: t for t in await mcp_list_tools()}
-    mime_schema = tools["source_add"].inputSchema["properties"]["mime_type"]
+    mime_schema = tools["source_add"].input_schema["properties"]["mime_type"]
     # No flat ``enum`` and no ``enum`` inside any ``anyOf``/``oneOf`` branch (the shape a
     # ``Literal | None`` would take).
     assert "enum" not in mime_schema

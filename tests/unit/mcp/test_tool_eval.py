@@ -140,13 +140,13 @@ async def tools_by_name(mcp_list_tools):
 
 
 def _schema_chars(tool) -> int:
-    schema = json.dumps(tool.inputSchema, sort_keys=True)
+    schema = json.dumps(tool.input_schema, sort_keys=True)
     return len(schema) + len(tool.description or "")
 
 
 def _param_count(tool) -> int:
     # ``ctx`` is not a wire param; count only the advertised input properties.
-    return len(tool.inputSchema.get("properties", {}))
+    return len(tool.input_schema.get("properties", {}))
 
 
 async def test_surface_schema_cost_within_budget(tools_by_name) -> None:
