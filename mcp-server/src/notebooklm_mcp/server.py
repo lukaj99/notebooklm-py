@@ -55,7 +55,8 @@ _AUDIO_LENGTH_MEMBERS: frozendict[AudioLengthChoice, str] = frozendict(
 _READ = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True)
 _WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)
 
-type NotebookId = Annotated[
+# Plain alias (not `type`): pydantic inlines it, so no $ref in the tool schema.
+NotebookId = Annotated[
     str, Field(description="Notebook id from list_notebooks or create_notebook.")
 ]
 
