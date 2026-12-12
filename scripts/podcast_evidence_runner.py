@@ -4,6 +4,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import urllib.parse
 from dataclasses import asdict, is_dataclass
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from podcast_queue_writer import extract_json
+from podcast_source_guard import Clean, Rejected, add_paper_source, assess
 from podcast_workflow import (
     PodcastRequest,
     QualityRejected,
@@ -23,6 +25,8 @@ from podcast_workflow import (
 
 lazy from notebooklm import NotebookLMClient, resolve_chat_reference_passage
 lazy from notebooklm.rpc import AudioFormat, AudioLength
+
+logger = logging.getLogger(__name__)
 
 WORKFLOW_PATH = Path(__file__).resolve().parents[1] / ".claude/workflows/podcast-deep-research.js"
 GROUNDING_QUESTIONS = (
@@ -47,9 +51,7 @@ def _jsonable(value: Any) -> Any:
 
 
 def _sane_fulltext(content: str) -> bool:
-    lowered = content.lower()
-    blocked = ("access denied", "enable javascript", "checking your browser", "page not found")
-    return len(content.strip()) >= 500 and not any(marker in lowered[:2_000] for marker in blocked)
+    return isinstance(assess(content), Clean)
 
 
 async def _run_process(args: list[str], *, timeout: float) -> str:
@@ -180,7 +182,9 @@ class EvidencePodcastRunner:
             }
             remaining_quota = max(0, (self.request.max_sources + 2) - len(notebook_urls))
             for url in sorted(claude_urls - notebook_urls)[:remaining_quota]:
-                await client.sources.add_url(notebook_id, url, wait=True, wait_timeout=180)
+                outcome = await add_paper_source(client, notebook_id, url, wait_timeout=180)
+                if isinstance(outcome, Rejected):
+                    logger.warning("dropped source %s: %s", url, outcome.reason)
 
             self.store.transition(RunStage.GROUNDING)
             ledger = await self._source_ledger(client, notebook_id, claude_urls, notebook_urls)

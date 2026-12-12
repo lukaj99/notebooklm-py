@@ -21,6 +21,17 @@ if str(SCRIPTS_DIR) not in sys.path:
 from podcast_pipeline import PodcastPipelineError, build_podcast  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _no_stealth_network(monkeypatch):
+    """The guard's stealth-scraper fallback must never reach the network in tests."""
+    import podcast_source_guard
+
+    async def offline(url):
+        return None
+
+    monkeypatch.setattr(podcast_source_guard, "stealth_fetch", offline)
+
+
 class _FakeNotebooks:
     def __init__(self, notebook_id: str = "nb-1") -> None:
         self._id = notebook_id
@@ -39,6 +50,13 @@ class _FakeSources:
             raise RuntimeError(f"403 fetching {url}")
         self.added.append(url)
         return type("Source", (), {"id": f"source-{len(self.added)}"})()
+
+    async def get_fulltext(self, notebook_id: str, source_id: str):
+        # Indexed text must pass the source guard's bot-wall check.
+        return type("Fulltext", (), {"content": "Peer-reviewed findings. " * 100})()
+
+    async def delete(self, notebook_id: str, source_id: str):
+        raise AssertionError(f"clean source {source_id} must not be deleted")
 
 
 class _FakeStatus:

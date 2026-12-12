@@ -26,6 +26,9 @@ import argparse
 import asyncio
 import sys
 from pathlib import Path
+from typing import assert_never
+
+from podcast_source_guard import Imported, Rejected, add_paper_source
 
 lazy from notebooklm import NotebookLMClient
 lazy from notebooklm.rpc import AudioFormat, AudioLength
@@ -141,16 +144,20 @@ async def build_podcast(
     failed_sources: list[tuple[str, str]] = []
     for url in source_urls:
         try:
-            source = await client.sources.add_url(
-                notebook_id, url, wait=True, wait_timeout=source_wait_timeout
+            outcome = await add_paper_source(
+                client, notebook_id, url, wait_timeout=source_wait_timeout
             )
         except Exception as exc:  # noqa: BLE001 - collected and reported together below
             failed_sources.append((url, str(exc)))
-        else:
-            ingested.append(url)
-            source_id = getattr(source, "id", None)
-            if source_id:
-                ingested_source_ids.append(str(source_id))
+            continue
+        match outcome:
+            case Imported(source_id=source_id):
+                ingested.append(url)
+                ingested_source_ids.append(source_id)
+            case Rejected(reason=reason):
+                failed_sources.append((url, reason))
+            case _:
+                assert_never(outcome)
 
     if failed_sources:
         detail = "; ".join(f"{url}: {err}" for url, err in failed_sources)
