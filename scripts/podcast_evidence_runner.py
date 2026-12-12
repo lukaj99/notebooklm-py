@@ -74,7 +74,7 @@ async def _run_process(args: list[str], *, timeout: float) -> str:
     return stdout.decode(errors="replace")
 
 
-def _claude_result(raw: str) -> dict:
+def _claude_result(raw: str) -> dict[str, Any]:
     outer = extract_json(raw)
     if outer is None:
         raise RuntimeError("Claude returned no JSON")
@@ -269,7 +269,7 @@ class EvidencePodcastRunner:
         await self._deliver(output)
         self.store.transition(RunStage.DELIVERED)
 
-    async def _claude_discovery(self) -> dict:
+    async def _claude_discovery(self) -> dict[str, Any]:
         topic_id = self.store.path.name[-8:]
         workflow_args = {
             "topic": {
@@ -313,7 +313,9 @@ class EvidencePodcastRunner:
         )
         return _claude_result(raw)
 
-    async def _notebook_discovery(self, client: NotebookLMClient, notebook_id: str) -> dict:
+    async def _notebook_discovery(
+        self, client: NotebookLMClient, notebook_id: str
+    ) -> dict[str, Any]:
         queries = (
             f"{self.request.prompt}: strongest primary evidence and authoritative sources",
             f"{self.request.prompt}: strongest counterevidence, limitations, and disagreements",
@@ -355,7 +357,7 @@ class EvidencePodcastRunner:
         notebook_id: str,
         claude_urls: set[str],
         notebook_urls: set[str],
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         rows = []
         for source in await client.sources.list(notebook_id):
             url = getattr(source, "url", "") or ""
@@ -376,7 +378,7 @@ class EvidencePodcastRunner:
             if canonical in notebook_urls:
                 channels.append("notebooklm")
             host = urllib.parse.urlsplit(canonical).hostname if canonical else ""
-            provenance = classify_source_provenance(canonical, source.title, fulltext_content)
+            provenance = classify_source_provenance(canonical, source.title or "", fulltext_content)
             rows.append(
                 {
                     "source_id": source.id,
@@ -395,7 +397,7 @@ class EvidencePodcastRunner:
 
     async def _ground(
         self, client: NotebookLMClient, notebook_id: str, source_ids: list[str]
-    ) -> dict:
+    ) -> dict[str, Any]:
         suggestions = await client.notebooks.suggest_prompts(notebook_id, source_ids=source_ids)
         answers = []
         for question in GROUNDING_QUESTIONS:
@@ -409,7 +411,9 @@ class EvidencePodcastRunner:
             )
         return {"suggestions": _jsonable(suggestions), "answers": answers}
 
-    async def _adjudicate(self, ledger: list[dict], grounding: dict) -> dict:
+    async def _adjudicate(
+        self, ledger: list[dict[str, Any]], grounding: dict[str, Any]
+    ) -> dict[str, Any]:
         schema = {
             "type": "object",
             "required": ["claims", "audio_format", "editorial_brief"],
@@ -446,7 +450,9 @@ class EvidencePodcastRunner:
         )
         return await self._tool_less_claude(prompt, schema, budget="1.5")
 
-    async def _critic(self, ledger: list[dict], grounding: dict, adjudication: dict) -> dict:
+    async def _critic(
+        self, ledger: list[dict[str, Any]], grounding: dict[str, Any], adjudication: dict[str, Any]
+    ) -> dict[str, Any]:
         schema = {
             "type": "object",
             "required": ["passed", "scores", "findings"],
@@ -469,7 +475,9 @@ class EvidencePodcastRunner:
         )
         return await self._tool_less_claude(prompt, schema, budget="0.5")
 
-    async def _tool_less_claude(self, prompt: str, schema: dict, *, budget: str) -> dict:
+    async def _tool_less_claude(
+        self, prompt: str, schema: dict[str, Any], *, budget: str
+    ) -> dict[str, Any]:
         raw = await _run_process(
             [
                 "claude",
