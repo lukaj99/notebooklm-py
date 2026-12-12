@@ -53,7 +53,12 @@ jobs:
 
       - name: Push
         if: steps.sync.outputs.status == 'rebased'
-        run: git push --force-with-lease=main:${{ steps.sync.outputs.before }} origin HEAD:main
+        run: |
+          git push --force-with-lease=main:${{ steps.sync.outputs.before }} origin HEAD:main
+          # Mirror upstream release tags: the public-API audit baselines on the
+          # latest reachable release tag, so a stale tag set audits against an
+          # old release.
+          git push origin $(git ls-remote --tags upstream 'v*' | grep -v '\^{}' | awk '{print $2":"$2}')
 
       - name: File issue on conflict or test failure
         if: steps.sync.outputs.status == 'conflict' || failure()
