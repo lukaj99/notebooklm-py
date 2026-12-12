@@ -51,14 +51,24 @@ def test_stub_is_thin() -> None:
 class FakeSources:
     """Indexes whatever text each URL maps to; records deletions."""
 
-    def __init__(self, url_text: dict[str, str]) -> None:
-        self.url_text = url_text
+    def __init__(self, url_text: dict[str, str | None]) -> None:
+        self.url_text = url_text  # None: Google refuses the add but leaves a ghost
         self.texts: dict[str, str] = {}
+        self.urls: dict[str, str] = {}
         self.deleted: list[str] = []
+
+    async def list(self, notebook_id):
+        return [
+            SimpleNamespace(id=sid, url=self.urls.get(sid), title=self.urls.get(sid, "t"))
+            for sid in self.texts
+            if sid not in self.deleted
+        ]
 
     async def add_url(self, notebook_id, url, *, wait, wait_timeout):
         sid = f"u{len(self.texts)}"
-        self.texts[sid] = self.url_text[url]
+        self.texts[sid], self.urls[sid] = self.url_text[url] or "", url
+        if self.url_text[url] is None:
+            raise RuntimeError("RPC ADD_SOURCE failed: rpc_code=9")
         return SimpleNamespace(id=sid)
 
     async def add_text(self, notebook_id, title, content, *, wait, wait_timeout):
@@ -112,3 +122,27 @@ async def test_walled_everywhere_is_rejected_and_nothing_kept(monkeypatch) -> No
     result = await guard.add_paper_source(client, "nb", "https://p")
     assert isinstance(result, Rejected) and "bot wall" in result.reason
     assert client.sources.deleted == ["u0"]
+
+
+@pytest.mark.asyncio
+async def test_failed_add_ghost_is_removed_and_paper_recovered(monkeypatch) -> None:
+    """Live finding: a refused ADD_SOURCE still leaves an empty source titled with the URL."""
+
+    async def fetch(url):
+        return "The paper", PAPER
+
+    monkeypatch.setattr(guard, "stealth_fetch", fetch)
+    client = _client({"https://pre": PAPER, "https://p": None})
+    await guard.add_paper_source(client, "nb", "https://pre")  # pre-existing, must survive
+    result = await guard.add_paper_source(client, "nb", "https://p")
+    assert isinstance(result, Imported) and result.via == "stealth-text"
+    assert client.sources.deleted == ["u1"]  # the ghost only; u0 untouched
+
+
+def test_ghost_ids_ignores_preexisting_and_unrelated_sources() -> None:
+    after = [
+        SimpleNamespace(id="old", url="https://p", title="x"),
+        SimpleNamespace(id="new", url=None, title="https://p"),
+        SimpleNamespace(id="other", url="https://q", title="y"),
+    ]
+    assert guard.ghost_ids(frozenset({"old"}), after, "https://p") == ("new",)

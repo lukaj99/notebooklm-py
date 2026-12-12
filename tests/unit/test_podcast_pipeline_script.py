@@ -51,6 +51,9 @@ class _FakeSources:
         self.added.append(url)
         return type("Source", (), {"id": f"source-{len(self.added)}"})()
 
+    async def list(self, notebook_id: str):
+        return []
+
     async def get_fulltext(self, notebook_id: str, source_id: str):
         # Indexed text must pass the source guard's bot-wall check.
         return type("Fulltext", (), {"content": "Peer-reviewed findings. " * 100})()
