@@ -66,7 +66,7 @@ android = ["grpcio==1.85.4", "protobuf==7.36.2", "gpsoauth>=1.1.0"]
 # fails on 3.15. 4.x resolves beartype to a 3.15-compatible release. fastmcp
 # 4.2+ requires Python >=3.11, so Python 3.10 keeps the last 3.10-capable 4.1.x.
 mcp = [
-    "fastmcp==4.2.6; python_full_version >= '3.11'",
+    "fastmcp==4.2.9; python_full_version >= '3.11'",
     "fastmcp==4.1.2; python_full_version < '3.11'",
 ]
 # Optional single-tenant REST server (the third _app adapter, after cli/ and
