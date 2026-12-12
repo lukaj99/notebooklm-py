@@ -19,7 +19,16 @@ if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
 import podcast_source_guard as guard  # noqa: E402
-from podcast_source_guard import Clean, Imported, Rejected, Thin, Walled, assess  # noqa: E402
+from podcast_source_guard import (  # noqa: E402
+    Clean,
+    Imported,
+    Rejected,
+    Scraped,
+    Thin,
+    Walled,
+    assess,
+    parse_scraped,
+)
 
 PAPER = "Background. Acute mesenteric ischaemia carries high mortality. " * 80
 WALLS = {
@@ -146,3 +155,15 @@ def test_ghost_ids_ignores_preexisting_and_unrelated_sources() -> None:
         SimpleNamespace(id="other", url="https://q", title="y"),
     ]
     assert guard.ghost_ids(frozenset({"old"}), after, "https://p") == ("new",)
+
+
+def test_parse_scraped_reads_text_title_and_success() -> None:
+    raw = {"success": True, "markdown": "body", "metadata": {"title": "Paper"}}
+    assert parse_scraped(raw, "markdown") == Scraped(success=True, text="body", title="Paper")
+
+
+def test_parse_scraped_treats_malformed_reply_as_empty() -> None:
+    assert parse_scraped(["not", "a", "dict"], "markdown") == Scraped(False, "", None)
+    assert parse_scraped({"success": "yes", "content": 3, "metadata": "x"}, "content") == Scraped(
+        False, "", None
+    )

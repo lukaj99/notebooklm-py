@@ -7,7 +7,7 @@ import logging
 from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Annotated, Any, Literal, assert_never
+from typing import Annotated, Any, Literal, assert_never, override
 
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
@@ -90,7 +90,7 @@ class NotebookLMClientManager:
 
     def __init__(self) -> None:
         self._client: NotebookLMClient | None = None
-        self._lock = asyncio.Lock()
+        self._lock: asyncio.Lock = asyncio.Lock()
 
     async def get_client(self) -> NotebookLMClient:
         async with self._lock:
@@ -242,11 +242,12 @@ class NotebookLMServer(MCPServer):
 
     def __init__(self, *args: Any, host: str = "127.0.0.1", **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._http_host = host
-        self._transport_security = TransportSecuritySettings(
+        self._http_host: str = host
+        self._transport_security: TransportSecuritySettings = TransportSecuritySettings(
             allowed_hosts=ALLOWED_HOSTS, allowed_origins=ALLOWED_ORIGINS
         )
 
+    @override
     def streamable_http_app(self, **kwargs: Any) -> Starlette:
         # run_streamable_http_async passes transport_security=None explicitly,
         # so replace None rather than only filling a missing key.
@@ -255,6 +256,7 @@ class NotebookLMServer(MCPServer):
         kwargs.setdefault("host", self._http_host)
         return super().streamable_http_app(**kwargs)
 
+    @override
     async def read_resource(
         self, uri: AnyUrl | str, context: Context[Any, Any] | None = None
     ) -> Iterable[ReadResourceContents] | InputRequiredResult:
@@ -272,6 +274,7 @@ class NotebookLMServer(MCPServer):
             )
         return await super().read_resource(uri, context)
 
+    @override
     async def get_prompt(
         self,
         name: str,
@@ -486,15 +489,15 @@ def main() -> None:
     """Run the MCP server with stdio by default."""
 
     parser = argparse.ArgumentParser(description="NotebookLM MCP server")
-    parser.add_argument(
+    _ = parser.add_argument(
         "transport",
         nargs="?",
         default="stdio",
         choices=["stdio", "streamable-http"],
         help="Transport to run. HTTP+SSE was removed; use 'streamable-http'.",
     )
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8006)
+    _ = parser.add_argument("--host", default="127.0.0.1")
+    _ = parser.add_argument("--port", type=int, default=8006)
     args = parser.parse_args()
 
     mcp = create_mcp_server(host=args.host, port=args.port)
