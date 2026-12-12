@@ -4,6 +4,7 @@
 #
 # Usage: scripts/sync_upstream.sh [sync|continue|verify]
 #   sync      update upstream-mirror, back up main, start the rebase
+#             (after success, keeps only the newest 3 backup branches)
 #   continue  after a stop: regenerate derived files, then resume the rebase
 #   verify    run the CI gates and check main sits on upstream-mirror
 #
@@ -16,6 +17,8 @@ cd "$(git rev-parse --show-toplevel)"
 readonly MIRROR=upstream-mirror
 readonly EXTRAS=(--extra browser --extra dev --extra markdown --extra mcp --extra server --extra impersonate)
 readonly DERIVED_RE='(^|/)uv\.lock$|^tests/fixtures/baselines/'
+readonly BACKUP_PREFIX=backup-main-pre-rebase-
+readonly BACKUPS_KEPT=3
 
 log() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() {
@@ -41,7 +44,7 @@ cmd_sync() {
   }
   log "$behind upstream commit(s) to absorb"
 
-  git branch -f "backup-main-pre-rebase-$(date +%Y%m%d)" main
+  git branch -f "$BACKUP_PREFIX$(date +%Y%m%d)" main
   if ! git diff --quiet; then
     log "stashing tracked changes"
     git stash push -m sync-upstream
@@ -93,7 +96,20 @@ finish() {
   if grep -q sync-upstream <<<"$(git stash list)"; then git stash pop; fi
   [[ "$(git merge-base main "$MIRROR")" == "$(git rev-parse "$MIRROR")" ]] ||
     die "main is not on top of $MIRROR"
+  prune_backups
   log "rebased; run '$0 verify', then: git push --force-with-lease origin main"
+}
+
+# Keep the newest BACKUPS_KEPT local backups. Runs only after a successful
+# rebase, so a failed sync never loses the backup it would need. Names end in
+# YYYYMMDD, so a name sort is a date sort.
+prune_backups() {
+  local stale
+  stale=$(git for-each-ref --format='%(refname:short)' "refs/heads/$BACKUP_PREFIX*" |
+    sort -r | tail -n +"$((BACKUPS_KEPT + 1))")
+  [[ -z "$stale" ]] && return
+  log "pruning old backups: $(tr '\n' ' ' <<<"$stale")"
+  xargs git branch -D <<<"$stale" >/dev/null
 }
 
 cmd_verify() {
