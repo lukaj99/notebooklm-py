@@ -1,3 +1,5 @@
+> **Retired (2026-12-12).** The cloud routine `trig_01V1RFX5cucN9JipJiDFUJoN` no longer exists (API 404) and is not to be recreated: it committed queue files without the queue writer's validation. The local `podcast-research.timer` (03:47) is the only producer. Kept for reference until the podcast-studio rewrite replaces it.
+
 # Podcast researcher/curator — cloud routine prompt
 
 This is the exact prompt running as the `podcast-researcher-curator` scheduled
