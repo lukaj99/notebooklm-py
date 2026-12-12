@@ -325,3 +325,8 @@ known-first-party = ["notebooklm"]
 [tool.ruff.format]
 quote-style = "double"
 indent-style = "space"
+
+# Fork-local (see AGENTS.md): curl-cffi 0.17 removes Response.quit_now, which
+# _curl_cffi_transport.py uses. Drop when upstream adapts the transport.
+[tool.uv]
+constraint-dependencies = ["curl-cffi<0.17"]
