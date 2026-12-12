@@ -2,11 +2,12 @@
 
 import argparse
 import asyncio
+import json
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal, assert_never
 
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
@@ -16,19 +17,24 @@ from mcp.server.lowlevel.helper_types import ReadResourceContents
 from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
-from mcp.types import INVALID_PARAMS, GetPromptResult, InputRequiredResult
-from pydantic import AnyUrl
+from mcp.types import INVALID_PARAMS, GetPromptResult, InputRequiredResult, ToolAnnotations
+from pydantic import AnyUrl, Field
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 lazy from notebooklm import NotebookLMClient
 lazy from notebooklm.rpc import AudioFormat, AudioLength
 
+type SourceType = Literal["url", "text", "youtube", "file"]
+type ArtifactType = Literal["audio", "video", "report"]
 # Mirrors the CLI's kebab-case choices (src/notebooklm/cli/generate_cmd.py) so
 # tool callers and CLI users describe audio style the same way.
+type AudioFormatChoice = Literal["deep-dive", "brief", "critique", "debate"]
+type AudioLengthChoice = Literal["short", "default", "long"]
+
 # Values are AudioFormat/AudioLength member names, resolved at the call site
 # so importing the server does not load notebooklm (lazy import).
-_AUDIO_FORMAT_CHOICES: frozendict[str, str] = frozendict(
+_AUDIO_FORMAT_MEMBERS: frozendict[AudioFormatChoice, str] = frozendict(
     {  # pyright: ignore[reportCallIssue]  # typeshed frozendict stub has no __new__
         "deep-dive": "DEEP_DIVE",
         "brief": "BRIEF",
@@ -36,7 +42,7 @@ _AUDIO_FORMAT_CHOICES: frozendict[str, str] = frozendict(
         "debate": "DEBATE",
     }
 )
-_AUDIO_LENGTH_CHOICES: frozendict[str, str] = frozendict(
+_AUDIO_LENGTH_MEMBERS: frozendict[AudioLengthChoice, str] = frozendict(
     {  # pyright: ignore[reportCallIssue]  # typeshed frozendict stub has no __new__
         "short": "SHORT",
         "default": "DEFAULT",
@@ -44,13 +50,14 @@ _AUDIO_LENGTH_CHOICES: frozendict[str, str] = frozendict(
     }
 )
 
+# Tool annotations let clients (claude.ai) auto-approve safe calls and warn on
+# writes. Every tool talks to Google, so all are open-world.
+_READ = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True)
+_WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=True)
 
-def _require_audio_choice(choices: Mapping[str, str], value: str, *, flag: str) -> str:
-    try:
-        return choices[value]
-    except KeyError:
-        allowed = ", ".join(choices)
-        raise ValueError(f"{flag} must be one of: {allowed}") from None
+type NotebookId = Annotated[
+    str, Field(description="Notebook id from list_notebooks or create_notebook.")
+]
 
 
 logging.basicConfig(level=logging.INFO)
@@ -60,11 +67,16 @@ SERVER_NAME = "notebooklm"
 SERVER_WEBSITE_URL = "https://github.com/teng-lin/notebooklm-py"
 SERVER_INSTRUCTIONS = """Google NotebookLM MCP Server
 
-This server provides tools to interact with Google NotebookLM:
-- Create and inspect notebooks
-- Add and list sources
-- Ask questions against notebook contents
-- Generate NotebookLM artifacts
+Drives Google NotebookLM: notebooks, sources, grounded Q&A and studio artifacts.
+
+Typical flow:
+1. list_notebooks (or create_notebook) to get a notebook_id.
+2. add_source to load material; new sources take a moment to process, so
+   check list_sources status before relying on them.
+3. ask_question for answers cited against the notebook's sources.
+4. generate_artifact starts audio/video/report generation and returns a
+   task_id at once; generation takes minutes. Poll get_artifact_status every
+   30-60 s until status is completed (url is then set) or failed.
 
 Remote deployments use Streamable HTTP and accept only bearer tokens issued
 by the configured OIDC provider. The server itself uses your existing local
@@ -144,23 +156,35 @@ async def _add_source_for_type(
     client: NotebookLMClient,
     *,
     notebook_id: str,
-    source_type: str,
+    source_type: SourceType,
     content: str,
     title: str | None,
 ) -> Any:
     """Dispatch source creation to the correct NotebookLM client method."""
 
-    if source_type == "url":
-        return await client.sources.add_url(notebook_id, content)
-    if source_type == "text":
-        return await client.sources.add_text(notebook_id, title or "Text source", content)
-    if source_type == "youtube":
-        # notebooklm-py auto-detects YouTube URLs via add_url()
-        return await client.sources.add_url(notebook_id, content)
-    if source_type == "file":
-        return await client.sources.add_file(notebook_id, Path(content).expanduser())
+    match source_type:
+        case "url" | "youtube":
+            # notebooklm-py auto-detects YouTube URLs via add_url()
+            return await client.sources.add_url(notebook_id, content)
+        case "text":
+            return await client.sources.add_text(notebook_id, title or "Text source", content)
+        case "file":
+            return await client.sources.add_file(notebook_id, Path(content).expanduser())
+        case _:
+            assert_never(source_type)
 
-    raise ValueError("source_type must be one of: url, text, youtube, file")
+
+def _json(payload: object) -> str:
+    """Compact JSON, byte-identical to starlette's JSONResponse body."""
+    return json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+async def _notebook_with_sources(client: NotebookLMClient, notebook_id: str) -> dict[str, Any]:
+    notebook, sources = await asyncio.gather(
+        client.notebooks.get(notebook_id),
+        client.sources.list(notebook_id),
+    )
+    return _serialize_notebook(notebook) | {"sources": [_serialize_source(s) for s in sources]}
 
 
 # "Resource not found" in the 2025-11-25 era. The 2026-07-28 era moved it to
@@ -258,6 +282,7 @@ class NotebookLMServer(MCPServer):
         return await super().get_prompt(name, arguments, context)
 
 
+# fp: ok[FP005] registration shell: its length is the nested tool definitions
 def create_mcp_server(
     *,
     host: str = "127.0.0.1",
@@ -318,55 +343,49 @@ def create_mcp_server(
     async def _client() -> NotebookLMClient:
         return await client_manager.get_client()
 
-    @mcp.tool()
+    @mcp.tool(annotations=_READ)
     async def list_notebooks() -> list[dict[str, Any]]:
-        """List all notebooks available in the authenticated NotebookLM account."""
+        """List all notebooks in the NotebookLM account, with ids and source counts."""
 
-        client = await _client()
-        notebooks = await client.notebooks.list()
+        notebooks = await (await _client()).notebooks.list()
         return [_serialize_notebook(notebook) for notebook in notebooks]
 
-    @mcp.tool()
+    @mcp.tool(annotations=_WRITE)
     async def create_notebook(title: str) -> dict[str, Any]:
-        """Create a new NotebookLM notebook."""
+        """Create a new, empty NotebookLM notebook and return it (including its id)."""
 
-        client = await _client()
-        notebook = await client.notebooks.create(title)
-        return _serialize_notebook(notebook)
+        return _serialize_notebook(await (await _client()).notebooks.create(title))
 
-    @mcp.tool()
-    async def get_notebook(notebook_id: str) -> dict[str, Any]:
+    @mcp.tool(annotations=_READ)
+    async def get_notebook(notebook_id: NotebookId) -> dict[str, Any]:
         """Get notebook metadata plus its current sources."""
 
-        client = await _client()
-        notebook, sources = await asyncio.gather(
-            client.notebooks.get(notebook_id),
-            client.sources.list(notebook_id),
-        )
-        payload = _serialize_notebook(notebook)
-        payload["sources"] = [_serialize_source(source) for source in sources]
-        return payload
+        return await _notebook_with_sources(await _client(), notebook_id)
 
-    @mcp.tool()
-    async def list_sources(notebook_id: str) -> list[dict[str, Any]]:
-        """List sources for a specific notebook."""
+    @mcp.tool(annotations=_READ)
+    async def list_sources(notebook_id: NotebookId) -> list[dict[str, Any]]:
+        """List a notebook's sources with their processing status."""
 
-        client = await _client()
-        sources = await client.sources.list(notebook_id)
+        sources = await (await _client()).sources.list(notebook_id)
         return [_serialize_source(source) for source in sources]
 
-    @mcp.tool()
+    @mcp.tool(annotations=_WRITE)
     async def add_source(
-        notebook_id: str,
-        source_type: str,
-        content: str,
-        title: str | None = None,
+        notebook_id: NotebookId,
+        source_type: SourceType,
+        content: Annotated[
+            str,
+            Field(
+                description="A URL (url/youtube), the text itself (text), or a path "
+                "on the server's filesystem (file)."
+            ),
+        ],
+        title: Annotated[str | None, Field(description="Title for text sources.")] = None,
     ) -> dict[str, Any]:
-        """Add a NotebookLM source from a URL, text block, YouTube URL, or local file path."""
+        """Add a source to a notebook. Sources process asynchronously after adding."""
 
-        client = await _client()
         source = await _add_source_for_type(
-            client,
+            await _client(),
             notebook_id=notebook_id,
             source_type=source_type,
             content=content,
@@ -374,12 +393,15 @@ def create_mcp_server(
         )
         return _serialize_source(source)
 
-    @mcp.tool()
-    async def ask_question(notebook_id: str, question: str) -> dict[str, Any]:
-        """Ask NotebookLM a question about one notebook."""
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=True))
+    async def ask_question(notebook_id: NotebookId, question: str) -> dict[str, Any]:
+        """Ask NotebookLM a question answered only from the notebook's sources.
 
-        client = await _client()
-        result = await client.chat.ask(notebook_id, question)
+        The answer carries numbered citations; references map each number to
+        the source_id and the cited text.
+        """
+
+        result = await (await _client()).chat.ask(notebook_id, question)
         return {
             "answer": result.answer,
             "conversation_id": result.conversation_id,
@@ -388,82 +410,73 @@ def create_mcp_server(
             "references": [_serialize_reference(reference) for reference in result.references],
         }
 
-    @mcp.tool()
+    @mcp.tool(annotations=_WRITE)
     async def generate_artifact(
-        notebook_id: str,
-        artifact_type: str,
-        instructions: str | None = None,
-        audio_format: str | None = None,
-        audio_length: str | None = None,
+        notebook_id: NotebookId,
+        artifact_type: ArtifactType,
+        instructions: Annotated[
+            str | None,
+            Field(
+                description='Free-text customization, e.g. "casual, energetic two-host '
+                'banter debating the differentials, like an EM case review".'
+            ),
+        ] = None,
+        audio_format: Annotated[AudioFormatChoice | None, Field(description="Audio only.")] = None,
+        audio_length: Annotated[AudioLengthChoice | None, Field(description="Audio only.")] = None,
     ) -> dict[str, Any]:
-        """Start generating an audio, video, or report artifact.
+        """Start generating an audio, video or report artifact; returns a task_id at once.
 
-        instructions: free-text customization prompt (e.g. "casual, energetic
-        two-host banter debating the differentials, like an EM case review").
-        audio_format (audio only): one of deep-dive, brief, critique, debate.
-        audio_length (audio only): one of short, default, long.
+        Generation takes minutes: poll get_artifact_status with the task_id.
         """
 
         client = await _client()
-        if artifact_type == "audio":
-            format_value = (
-                AudioFormat[
-                    _require_audio_choice(_AUDIO_FORMAT_CHOICES, audio_format, flag="audio_format")
-                ]
-                if audio_format is not None
-                else None
-            )
-            length_value = (
-                AudioLength[
-                    _require_audio_choice(_AUDIO_LENGTH_CHOICES, audio_length, flag="audio_length")
-                ]
-                if audio_length is not None
-                else None
-            )
-            status = await client.artifacts.generate_audio(
-                notebook_id,
-                instructions=instructions,
-                audio_format=format_value,
-                audio_length=length_value,
-            )
-        elif artifact_type == "video":
-            status = await client.artifacts.generate_video(notebook_id, instructions=instructions)
-        elif artifact_type == "report":
-            status = await client.artifacts.generate_report(notebook_id, custom_prompt=instructions)
-        else:
-            raise ValueError("artifact_type must be one of: audio, video, report")
-
+        match artifact_type:
+            case "audio":
+                status = await client.artifacts.generate_audio(
+                    notebook_id,
+                    instructions=instructions,
+                    audio_format=AudioFormat[_AUDIO_FORMAT_MEMBERS[audio_format]]
+                    if audio_format
+                    else None,
+                    audio_length=AudioLength[_AUDIO_LENGTH_MEMBERS[audio_length]]
+                    if audio_length
+                    else None,
+                )
+            case "video":
+                status = await client.artifacts.generate_video(
+                    notebook_id, instructions=instructions
+                )
+            case "report":
+                status = await client.artifacts.generate_report(
+                    notebook_id, custom_prompt=instructions
+                )
+            case _:
+                assert_never(artifact_type)
         return _serialize_generation_status(status, artifact_type=artifact_type)
 
-    @mcp.tool()
-    async def get_artifact_status(notebook_id: str, task_id: str) -> dict[str, Any]:
-        """Poll the current status of an in-flight artifact generation task."""
+    @mcp.tool(annotations=_READ)
+    async def get_artifact_status(
+        notebook_id: NotebookId,
+        task_id: Annotated[str, Field(description="task_id returned by generate_artifact.")],
+    ) -> dict[str, Any]:
+        """Check an artifact generation task: in progress, completed (with url) or failed."""
 
-        client = await _client()
-        status = await client.artifacts.poll_status(notebook_id, task_id)
+        status = await (await _client()).artifacts.poll_status(notebook_id, task_id)
         return _serialize_generation_status(status)
 
     @mcp.resource("notebooklm://notebooks")
     async def notebooks_resource() -> str:
         """Machine-readable JSON dump of all notebooks."""
 
-        client = await _client()
-        notebooks = await client.notebooks.list()
-        payload = [_serialize_notebook(notebook) for notebook in notebooks]
-        return JSONResponse(payload).body.decode()
+        notebooks = await (await _client()).notebooks.list()
+        return _json([_serialize_notebook(n) for n in notebooks])
 
     @mcp.resource("notebooklm://notebooks/{notebook_id}")
     async def notebook_resource(notebook_id: str) -> str:
         """Machine-readable JSON dump of one notebook and its sources."""
 
-        client = await _client()
-        notebook, sources = await asyncio.gather(
-            client.notebooks.get(notebook_id),
-            client.sources.list(notebook_id),
-        )
-        payload = _serialize_notebook(notebook)
-        payload["sources"] = [_serialize_source(source) for source in sources]
-        return JSONResponse(payload).body.decode()
+        payload = await _notebook_with_sources(await _client(), notebook_id)
+        return _json(payload)
 
     return mcp
 
