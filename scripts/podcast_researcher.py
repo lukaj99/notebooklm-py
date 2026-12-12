@@ -50,8 +50,6 @@ lives in ``~/.notebooklm/podcast_pipeline_state.json`` so reruns don't repeat
 the same topic, resurface the same papers, or reprocess a queue file twice.
 """
 
-from __future__ import annotations
-
 import asyncio
 import hashlib
 import json
@@ -60,13 +58,13 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
+lazy import httpx
 
-from notebooklm import NotebookLMClient
-from notebooklm.rpc import AudioFormat, AudioLength
+lazy from notebooklm import NotebookLMClient
+lazy from notebooklm.rpc import AudioFormat, AudioLength
 
 sys.path.insert(0, str(Path(__file__).parent))
 from podcast_pipeline import (  # noqa: E402
@@ -171,7 +169,7 @@ def next_queue_item(state: dict) -> tuple[dict, str] | None:
     for path in queue_dir.glob("*.json"):
         try:
             payload = json.loads(path.read_text())
-        except (json.JSONDecodeError, OSError):
+        except json.JSONDecodeError, OSError:
             if path.name in processed_queue or path.name in legacy_processed:
                 # Already known. A transient read failure must never overwrite a
                 # stored content_hash or legacy status: dropping it would make the
@@ -183,7 +181,7 @@ def next_queue_item(state: dict) -> tuple[dict, str] | None:
             # content_hash, so repairing a never-processed file re-queues it.
             processed_queue[path.name] = {
                 "status": "UNREADABLE",
-                "recorded_at": datetime.now(timezone.utc).isoformat(),
+                "recorded_at": datetime.now(UTC).isoformat(),
             }
             state_dirty = True
             continue
@@ -228,14 +226,14 @@ def _queue_created_at(payload: dict, path: Path) -> datetime:
         try:
             parsed = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
             if parsed.tzinfo is None:
-                return parsed.replace(tzinfo=timezone.utc)
-            return parsed.astimezone(timezone.utc)
+                return parsed.replace(tzinfo=UTC)
+            return parsed.astimezone(UTC)
         except ValueError:
             pass
     match = __import__("re").search(r"(\d{4}-\d{2}-\d{2})(?:\.json)?$", path.name)
     if match:
-        return datetime.fromisoformat(match.group(1)).replace(tzinfo=timezone.utc)
-    return datetime.max.replace(tzinfo=timezone.utc)
+        return datetime.fromisoformat(match.group(1)).replace(tzinfo=UTC)
+    return datetime.max.replace(tzinfo=UTC)
 
 
 @dataclass
@@ -435,7 +433,7 @@ async def _run_from_queue(payload: dict, filename: str, state: dict) -> int:
         state.setdefault("processed_queue", {})[filename] = {
             "content_hash": current_hash,
             "status": "SKIPPED_EMPTY_SOURCES",
-            "processed_at": datetime.now(timezone.utc).isoformat(),
+            "processed_at": datetime.now(UTC).isoformat(),
         }
         legacy_list = state.setdefault("processed_queue_files", [])
         if filename not in legacy_list:
@@ -478,7 +476,7 @@ async def _run_from_queue(payload: dict, filename: str, state: dict) -> int:
     state.setdefault("processed_queue", {})[filename] = {
         "content_hash": current_hash,
         "audio_format": resolved_format_name,
-        "processed_at": datetime.now(timezone.utc).isoformat(),
+        "processed_at": datetime.now(UTC).isoformat(),
         "title": payload.get("title", topic.title),
         "output_file": str(mp3_path),
     }

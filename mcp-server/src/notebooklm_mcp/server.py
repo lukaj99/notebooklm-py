@@ -1,11 +1,9 @@
 """NotebookLM MCP server."""
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -19,29 +17,35 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.shared.exceptions import MCPError
 from mcp.types import INVALID_PARAMS, GetPromptResult, InputRequiredResult
-from notebooklm import NotebookLMClient
-from notebooklm.rpc import AudioFormat, AudioLength
 from pydantic import AnyUrl
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+lazy from notebooklm import NotebookLMClient
+lazy from notebooklm.rpc import AudioFormat, AudioLength
 
 # Mirrors the CLI's kebab-case choices (src/notebooklm/cli/generate_cmd.py) so
 # tool callers and CLI users describe audio style the same way.
-_AUDIO_FORMAT_CHOICES: dict[str, AudioFormat] = {
-    "deep-dive": AudioFormat.DEEP_DIVE,
-    "brief": AudioFormat.BRIEF,
-    "critique": AudioFormat.CRITIQUE,
-    "debate": AudioFormat.DEBATE,
-}
-_AUDIO_LENGTH_CHOICES: dict[str, AudioLength] = {
-    "short": AudioLength.SHORT,
-    "default": AudioLength.DEFAULT,
-    "long": AudioLength.LONG,
-}
+# Values are AudioFormat/AudioLength member names, resolved at the call site
+# so importing the server does not load notebooklm (lazy import).
+_AUDIO_FORMAT_CHOICES: frozendict[str, str] = frozendict(
+    {  # pyright: ignore[reportCallIssue]  # typeshed frozendict stub has no __new__
+        "deep-dive": "DEEP_DIVE",
+        "brief": "BRIEF",
+        "critique": "CRITIQUE",
+        "debate": "DEBATE",
+    }
+)
+_AUDIO_LENGTH_CHOICES: frozendict[str, str] = frozendict(
+    {  # pyright: ignore[reportCallIssue]  # typeshed frozendict stub has no __new__
+        "short": "SHORT",
+        "default": "DEFAULT",
+        "long": "LONG",
+    }
+)
 
 
-def _require_audio_choice(choices: dict[str, Any], value: str, *, flag: str) -> Any:
+def _require_audio_choice(choices: Mapping[str, str], value: str, *, flag: str) -> str:
     try:
         return choices[value]
     except KeyError:
@@ -171,13 +175,15 @@ RESOURCE_NOT_FOUND = -32002
 # resources/read has no hint (SDK default: 0 ms, private) because both resources
 # are live NotebookLM data.
 LIST_CACHE_HINT = CacheHint(ttl_ms=300_000, scope="private")
-CACHE_HINTS = {
-    "server/discover": LIST_CACHE_HINT,
-    "tools/list": LIST_CACHE_HINT,
-    "prompts/list": LIST_CACHE_HINT,
-    "resources/list": LIST_CACHE_HINT,
-    "resources/templates/list": LIST_CACHE_HINT,
-}
+CACHE_HINTS = frozendict(
+    {  # pyright: ignore[reportCallIssue]  # typeshed frozendict stub has no __new__
+        "server/discover": LIST_CACHE_HINT,
+        "tools/list": LIST_CACHE_HINT,
+        "prompts/list": LIST_CACHE_HINT,
+        "resources/list": LIST_CACHE_HINT,
+        "resources/templates/list": LIST_CACHE_HINT,
+    }
+)
 
 ALLOWED_HOSTS = ["127.0.0.1:*", "localhost:*", "[::1]:*", "notebook.jovanovic.org.uk"]
 # DNS-rebinding protection treats an *unset* allowed_origins as "reject every
@@ -401,12 +407,16 @@ def create_mcp_server(
         client = await _client()
         if artifact_type == "audio":
             format_value = (
-                _require_audio_choice(_AUDIO_FORMAT_CHOICES, audio_format, flag="audio_format")
+                AudioFormat[
+                    _require_audio_choice(_AUDIO_FORMAT_CHOICES, audio_format, flag="audio_format")
+                ]
                 if audio_format is not None
                 else None
             )
             length_value = (
-                _require_audio_choice(_AUDIO_LENGTH_CHOICES, audio_length, flag="audio_length")
+                AudioLength[
+                    _require_audio_choice(_AUDIO_LENGTH_CHOICES, audio_length, flag="audio_length")
+                ]
                 if audio_length is not None
                 else None
             )

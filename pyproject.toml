@@ -296,6 +296,9 @@ src = ["src", "tests"]
 # Preserve protoc's byte-for-byte output. Generated modules are reviewed via
 # the descriptor contract and deterministic regeneration gate instead.
 extend-exclude = ["src/notebooklm/_android/proto/**"]
+# Fork-local podcast tooling runs on Python 3.15 only (lazy imports,
+# frozendict); upstream code keeps the py310 floor above.
+per-file-target-version = { "scripts/podcast_*.py" = "py315", "tests/unit/test_podcast_*.py" = "py315" }
 
 [tool.ruff.lint]
 select = [

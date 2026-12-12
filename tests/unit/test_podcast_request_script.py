@@ -1,10 +1,13 @@
 """Tests for the personal podcast request CLI."""
 
-from __future__ import annotations
-
 import json
 import sys
 from pathlib import Path
+
+import pytest
+
+if sys.version_info < (3, 15):  # noqa: UP036 -- CI also runs 3.10-3.14 legs
+    pytest.skip("podcast tooling targets Python 3.15", allow_module_level=True)
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:

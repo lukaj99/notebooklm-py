@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 _warned_missing_key = False
 
 
-async def get_client() -> AsyncGenerator[NotebookLMClient, None]:
+async def get_client() -> AsyncGenerator[NotebookLMClient]:
     """Yield an authenticated NotebookLMClient for the request lifetime."""
     client = await NotebookLMClient.from_storage(
         path=settings.storage_path,

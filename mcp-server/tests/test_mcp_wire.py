@@ -11,8 +11,6 @@ The raw-HTTP tests cover what the in-memory client cannot: routing headers,
 ``server/discover`` over the wire, and the GET behaviour of ``/mcp``.
 """
 
-from __future__ import annotations
-
 import json
 
 import pytest

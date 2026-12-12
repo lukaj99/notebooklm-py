@@ -20,13 +20,11 @@ Usage:
     uv run scripts/podcast_next_topic.py --cooldown-days 30
 """
 
-from __future__ import annotations
-
 import argparse
 import json
 import re
 import sys
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 TOPICS_PATH = Path(__file__).parent / "podcast_topics.json"
@@ -112,7 +110,7 @@ def collect_avoid_urls(topic_id: str, queue_dir: Path) -> list[str]:
             continue
         try:
             payload = json.loads(path.read_text())
-        except (json.JSONDecodeError, OSError):
+        except json.JSONDecodeError, OSError:
             continue
         for source in payload.get("sources", []):
             url = source.get("url")
@@ -163,7 +161,7 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main() -> None:
     args = _parse_args()
-    today = args.date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    today = args.date or datetime.now(UTC).strftime("%Y-%m-%d")
     topics = json.loads(TOPICS_PATH.read_text())["topics"]
 
     if args.topic_id:

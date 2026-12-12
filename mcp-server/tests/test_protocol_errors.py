@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import pytest
 from mcp.client import Client
 from mcp.shared.exceptions import MCPError

@@ -9,8 +9,6 @@ The allowlist is what stops a second Pocket ID user, whose tokens are equally
 well signed, from driving the owner's Google/NotebookLM login.
 """
 
-from __future__ import annotations
-
 import asyncio
 import logging
 from typing import Any, Protocol

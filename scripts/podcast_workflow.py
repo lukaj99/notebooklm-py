@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Trusted primitives for the private evidence-first podcast workflow."""
 
-from __future__ import annotations
-
 import json
 import os
 import re
@@ -10,28 +8,30 @@ import tempfile
 import urllib.parse
 import uuid
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 from filelock import FileLock
 
-TRACKING_QUERY_KEYS = {
-    "fbclid",
-    "gclid",
-    "mc_cid",
-    "mc_eid",
-    "ref",
-    "utm_campaign",
-    "utm_content",
-    "utm_medium",
-    "utm_source",
-    "utm_term",
-}
+TRACKING_QUERY_KEYS = frozenset(
+    {
+        "fbclid",
+        "gclid",
+        "mc_cid",
+        "mc_eid",
+        "ref",
+        "utm_campaign",
+        "utm_content",
+        "utm_medium",
+        "utm_source",
+        "utm_term",
+    }
+)
 
 
-class RunStage(str, Enum):
+class RunStage(StrEnum):
     REQUESTED = "REQUESTED"
     DISCOVERING = "DISCOVERING"
     INGESTING = "INGESTING"
@@ -47,43 +47,55 @@ class RunStage(str, Enum):
     CANCELLED = "CANCELLED"
 
 
-TRANSITIONS = {
-    RunStage.REQUESTED: {RunStage.DISCOVERING, RunStage.CANCELLED},
-    RunStage.DISCOVERING: {
-        RunStage.INGESTING,
-        RunStage.REJECTED_QUALITY,
-        RunStage.RETRYABLE_FAILURE,
-    },
-    RunStage.INGESTING: {
-        RunStage.GROUNDING,
-        RunStage.REJECTED_QUALITY,
-        RunStage.RETRYABLE_FAILURE,
-    },
-    RunStage.GROUNDING: {
-        RunStage.ADJUDICATING,
-        RunStage.REJECTED_QUALITY,
-        RunStage.RETRYABLE_FAILURE,
-    },
-    RunStage.ADJUDICATING: {
-        RunStage.READY_TO_GENERATE,
-        RunStage.REJECTED_QUALITY,
-        RunStage.RETRYABLE_FAILURE,
-    },
-    RunStage.READY_TO_GENERATE: {RunStage.GENERATING, RunStage.CANCELLED},
-    RunStage.GENERATING: {RunStage.DOWNLOADING, RunStage.RETRYABLE_FAILURE},
-    RunStage.DOWNLOADING: {RunStage.DELIVERING, RunStage.RETRYABLE_FAILURE},
-    RunStage.DELIVERING: {RunStage.DELIVERED, RunStage.RETRYABLE_FAILURE},
-    RunStage.RETRYABLE_FAILURE: {
-        RunStage.DISCOVERING,
-        RunStage.INGESTING,
-        RunStage.GROUNDING,
-        RunStage.ADJUDICATING,
-        RunStage.GENERATING,
-        RunStage.DOWNLOADING,
-        RunStage.DELIVERING,
-        RunStage.CANCELLED,
-    },
-}
+TRANSITIONS: frozendict[RunStage, frozenset[RunStage]] = frozendict(
+    {  # pyright: ignore[reportCallIssue]  # typeshed frozendict stub has no __new__
+        RunStage.REQUESTED: frozenset({RunStage.DISCOVERING, RunStage.CANCELLED}),
+        RunStage.DISCOVERING: frozenset(
+            {
+                RunStage.INGESTING,
+                RunStage.REJECTED_QUALITY,
+                RunStage.RETRYABLE_FAILURE,
+            }
+        ),
+        RunStage.INGESTING: frozenset(
+            {
+                RunStage.GROUNDING,
+                RunStage.REJECTED_QUALITY,
+                RunStage.RETRYABLE_FAILURE,
+            }
+        ),
+        RunStage.GROUNDING: frozenset(
+            {
+                RunStage.ADJUDICATING,
+                RunStage.REJECTED_QUALITY,
+                RunStage.RETRYABLE_FAILURE,
+            }
+        ),
+        RunStage.ADJUDICATING: frozenset(
+            {
+                RunStage.READY_TO_GENERATE,
+                RunStage.REJECTED_QUALITY,
+                RunStage.RETRYABLE_FAILURE,
+            }
+        ),
+        RunStage.READY_TO_GENERATE: frozenset({RunStage.GENERATING, RunStage.CANCELLED}),
+        RunStage.GENERATING: frozenset({RunStage.DOWNLOADING, RunStage.RETRYABLE_FAILURE}),
+        RunStage.DOWNLOADING: frozenset({RunStage.DELIVERING, RunStage.RETRYABLE_FAILURE}),
+        RunStage.DELIVERING: frozenset({RunStage.DELIVERED, RunStage.RETRYABLE_FAILURE}),
+        RunStage.RETRYABLE_FAILURE: frozenset(
+            {
+                RunStage.DISCOVERING,
+                RunStage.INGESTING,
+                RunStage.GROUNDING,
+                RunStage.ADJUDICATING,
+                RunStage.GENERATING,
+                RunStage.DOWNLOADING,
+                RunStage.DELIVERING,
+                RunStage.CANCELLED,
+            }
+        ),
+    }
+)
 
 
 DEFAULT_AUDIO_FORMAT = "deep-dive"
@@ -415,7 +427,7 @@ class RunStore:
     def create(cls, root: Path, request: PodcastRequest) -> RunStore:
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(root, 0o700)
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         slug = re.sub(r"[^a-z0-9]+", "-", request.prompt.lower()).strip("-")[:40] or "podcast"
         path = root / f"{timestamp}-{slug}-{uuid.uuid4().hex[:8]}"
         path.mkdir(mode=0o700)
@@ -425,7 +437,7 @@ class RunStore:
             "state.json",
             {
                 "stage": RunStage.REQUESTED.value,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": datetime.now(UTC).isoformat(),
             },
         )
         return store
@@ -457,9 +469,9 @@ class RunStore:
         with self.lock:
             state = json.loads(target.read_text())
             current = RunStage(state["stage"])
-            if stage not in TRANSITIONS.get(current, set()):
+            if stage not in TRANSITIONS.get(current, frozenset()):
                 raise ValueError(f"invalid transition: {current.value} -> {stage.value}")
             state.update(updates)
             state["stage"] = stage.value
-            state["updated_at"] = datetime.now(timezone.utc).isoformat()
+            state["updated_at"] = datetime.now(UTC).isoformat()
             self._write_json_unlocked(target, state)

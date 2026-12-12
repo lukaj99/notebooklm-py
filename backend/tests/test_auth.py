@@ -6,8 +6,6 @@ request reaches the process. It was previously deployed publicly via a
 Cloudflare tunnel with no application-level auth check at all.
 """
 
-from __future__ import annotations
-
 from fastapi.testclient import TestClient
 
 from notebooklm_api.config import settings

@@ -7,8 +7,6 @@ through to client.chat.get_history() instead — meaning the returned
 than the one the history was actually fetched for.
 """
 
-from __future__ import annotations
-
 from typing import Any
 
 from fastapi.testclient import TestClient

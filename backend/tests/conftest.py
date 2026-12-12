@@ -5,8 +5,6 @@ exercise routing/auth/serialization behavior without touching a live Google
 account.
 """
 
-from __future__ import annotations
-
 from collections.abc import AsyncGenerator
 
 import pytest
@@ -75,7 +73,7 @@ def api_key(monkeypatch: pytest.MonkeyPatch) -> str:
 def app(fake_client: FakeNotebookLMClient) -> FastAPI:
     application = create_app()
 
-    async def _override_get_client() -> AsyncGenerator[FakeNotebookLMClient, None]:
+    async def _override_get_client() -> AsyncGenerator[FakeNotebookLMClient]:
         yield fake_client
 
     application.dependency_overrides[get_client] = _override_get_client

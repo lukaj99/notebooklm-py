@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 """Personal CLI for private, evidence-first NotebookLM podcast runs."""
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import json
 import os
 import sys
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from podcast_workflow import PodcastRequest, RunStage, RunStore
@@ -91,7 +89,7 @@ def run_cli(argv: list[str] | None = None) -> int:
             inbox = args.home / "podcast_inbox"
             inbox.mkdir(parents=True, exist_ok=True, mode=0o700)
             os.chmod(inbox, 0o700)
-            created = datetime.now(timezone.utc)
+            created = datetime.now(UTC)
             run_id = f"{created.strftime('%Y%m%dT%H%M%SZ')}-{os.urandom(4).hex()}"
             payload = {**asdict(request), "run_id": run_id, "created_at": created.isoformat()}
             target = inbox / f"{run_id}.json"

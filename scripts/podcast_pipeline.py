@@ -22,15 +22,13 @@ Exits non-zero (with a message on stderr) on any source or generation failure â€
 designed to be run unattended from a scheduled agent or cron job.
 """
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import sys
 from pathlib import Path
 
-from notebooklm import NotebookLMClient
-from notebooklm.rpc import AudioFormat, AudioLength
+lazy from notebooklm import NotebookLMClient
+lazy from notebooklm.rpc import AudioFormat, AudioLength
 
 EM_CASES_STYLE = (
     "Frame this as a case-based discussion in the style of the EM Cases podcast: "
@@ -75,23 +73,31 @@ DERANGED_PHYSIOLOGY_STYLE = (
     "supports, what is defensible habit, and what is pure ritual."
 )
 
-STYLE_PRESETS: dict[str, str | None] = {
-    "em-cases": EM_CASES_STYLE,
-    "deranged-physiology": DERANGED_PHYSIOLOGY_STYLE,
-    "plain": None,
-}
+STYLE_PRESETS: frozendict[str, str | None] = frozendict(
+    {  # pyright: ignore[reportCallIssue]  # typeshed frozendict stub has no __new__
+        "em-cases": EM_CASES_STYLE,
+        "deranged-physiology": DERANGED_PHYSIOLOGY_STYLE,
+        "plain": None,
+    }
+)
 
-AUDIO_FORMAT_CHOICES: dict[str, AudioFormat] = {
-    "deep-dive": AudioFormat.DEEP_DIVE,
-    "brief": AudioFormat.BRIEF,
-    "critique": AudioFormat.CRITIQUE,
-    "debate": AudioFormat.DEBATE,
-}
-AUDIO_LENGTH_CHOICES: dict[str, AudioLength] = {
-    "short": AudioLength.SHORT,
-    "default": AudioLength.DEFAULT,
-    "long": AudioLength.LONG,
-}
+# Values are AudioFormat/AudioLength member names, resolved at the call site so
+# importing this module does not load notebooklm (lazy import).
+AUDIO_FORMAT_CHOICES: frozendict[str, str] = frozendict(
+    {  # pyright: ignore[reportCallIssue]  # typeshed frozendict stub has no __new__
+        "deep-dive": "DEEP_DIVE",
+        "brief": "BRIEF",
+        "critique": "CRITIQUE",
+        "debate": "DEBATE",
+    }
+)
+AUDIO_LENGTH_CHOICES: frozendict[str, str] = frozendict(
+    {  # pyright: ignore[reportCallIssue]  # typeshed frozendict stub has no __new__
+        "short": "SHORT",
+        "default": "DEFAULT",
+        "long": "LONG",
+    }
+)
 
 
 class PodcastPipelineError(RuntimeError):
@@ -224,8 +230,8 @@ async def _main_async(args: argparse.Namespace) -> int:
                 title=args.title,
                 source_urls=args.sources,
                 instructions=instructions,
-                audio_format=AUDIO_FORMAT_CHOICES[args.format],
-                audio_length=AUDIO_LENGTH_CHOICES[args.length],
+                audio_format=AudioFormat[AUDIO_FORMAT_CHOICES[args.format]],
+                audio_length=AudioLength[AUDIO_LENGTH_CHOICES[args.length]],
                 out_dir=args.out_dir,
                 source_wait_timeout=args.source_wait_timeout,
                 poll_timeout=args.poll_timeout,

@@ -19,8 +19,6 @@ Reads the payload on stdin; writes the queue file named by ``$QUEUE_FILE``.
 Prints a one-line summary on success, exits non-zero with a reason otherwise.
 """
 
-from __future__ import annotations
-
 import ipaddress
 import json
 import os
@@ -42,7 +40,7 @@ PAYLOAD_FIELDS = (
     "style",
 )
 SOURCE_FIELDS = ("url", "title", "why")
-AUDIO_FORMATS = {"debate", "deep-dive"}
+AUDIO_FORMATS = frozenset({"debate", "deep-dive"})
 MIN_SOURCES_DEFAULT = 4
 URL_TIMEOUT = 25.0
 MAX_REDIRECTS = 5
@@ -127,7 +125,7 @@ def is_public_url(url: str) -> bool:
 
     try:
         infos = socket.getaddrinfo(parsed.hostname, None)
-    except (socket.gaierror, UnicodeError):
+    except socket.gaierror, UnicodeError:
         return False
     if not infos:
         return False

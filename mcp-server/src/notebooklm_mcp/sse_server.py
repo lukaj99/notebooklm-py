@@ -1,7 +1,5 @@
 """Backward-compatible entrypoint for the deprecated SSE transport."""
 
-from __future__ import annotations
-
 import logging
 
 from .remote import main as remote_main

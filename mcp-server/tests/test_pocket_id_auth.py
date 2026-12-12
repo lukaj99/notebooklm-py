@@ -4,8 +4,6 @@ Tokens are signed with a throwaway RSA key and the JWKS lookup is replaced, so
 nothing here touches the network or Google.
 """
 
-from __future__ import annotations
-
 import time
 from types import SimpleNamespace
 

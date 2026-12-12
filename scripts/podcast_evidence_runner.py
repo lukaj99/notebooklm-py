@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 """Opt-in dual-discovery runner for evidence-first NotebookLM podcasts."""
 
-from __future__ import annotations
-
 import asyncio
 import hashlib
 import json
@@ -23,8 +21,8 @@ from podcast_workflow import (
     evaluate_quality,
 )
 
-from notebooklm import NotebookLMClient, resolve_chat_reference_passage
-from notebooklm.rpc import AudioFormat, AudioLength
+lazy from notebooklm import NotebookLMClient, resolve_chat_reference_passage
+lazy from notebooklm.rpc import AudioFormat, AudioLength
 
 WORKFLOW_PATH = Path(__file__).resolve().parents[1] / ".claude/workflows/podcast-deep-research.js"
 GROUNDING_QUESTIONS = (

@@ -6,14 +6,16 @@ exercised manually end-to-end (see the module docstring in
 ``scripts/podcast_pipeline.py``), not here.
 """
 
-from __future__ import annotations
-
 import json
 import sys
 import time
+from datetime import UTC
 from pathlib import Path
 
 import pytest
+
+if sys.version_info < (3, 15):  # noqa: UP036 -- CI also runs 3.10-3.14 legs
+    pytest.skip("podcast tooling targets Python 3.15", allow_module_level=True)
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
@@ -211,14 +213,14 @@ def test_next_queue_item_prefers_created_at_and_breaks_ties_by_name(tmp_path, mo
 
 
 def test_queue_created_at_defaults_naive_timestamp_to_utc(tmp_path):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     import podcast_researcher
 
     naive_payload = {"created_at": "2026-08-30T17:00:00"}
     dt = podcast_researcher._queue_created_at(naive_payload, tmp_path / "test.json")
-    assert dt.tzinfo == timezone.utc
-    assert dt == datetime(2026, 8, 30, 17, 0, 0, tzinfo=timezone.utc)
+    assert dt.tzinfo == UTC
+    assert dt == datetime(2026, 8, 30, 17, 0, 0, tzinfo=UTC)
 
 
 def test_compute_payload_hash_is_deterministic():
