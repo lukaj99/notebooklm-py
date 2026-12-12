@@ -138,48 +138,89 @@ async def build_podcast(
 
     notebook = await client.notebooks.create(title)
     notebook_id = notebook.id
+    ingested_ids, failures = await _ingest_sources(
+        client, notebook_id, source_urls, wait_timeout=source_wait_timeout
+    )
+    warning = check_ingest(len(source_urls), len(ingested_ids), failures, min_sources)
+    if warning:
+        print(warning, file=sys.stderr)
 
-    ingested: list[str] = []
-    ingested_source_ids: list[str] = []
-    failed_sources: list[tuple[str, str]] = []
+    task_id = await _generate_and_wait(
+        client,
+        notebook_id,
+        source_ids=ingested_ids,
+        instructions=instructions,
+        audio_format=audio_format,
+        audio_length=audio_length,
+        poll_interval=poll_interval,
+        poll_timeout=poll_timeout,
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    output_path = out_dir / f"{safe_filename(title, notebook_id)}.mp3"
+    downloaded = await client.artifacts.download_audio(
+        notebook_id, str(output_path), artifact_id=task_id
+    )
+    return Path(downloaded)
+
+
+async def _ingest_sources(
+    client: NotebookLMClient, notebook_id: str, source_urls: list[str], *, wait_timeout: float
+) -> tuple[list[str], list[tuple[str, str]]]:
+    """Add each URL through the paper guard; return ingested ids and (url, reason) failures."""
+    ingested_ids: list[str] = []
+    failures: list[tuple[str, str]] = []
     for url in source_urls:
         try:
-            outcome = await add_paper_source(
-                client, notebook_id, url, wait_timeout=source_wait_timeout
-            )
+            outcome = await add_paper_source(client, notebook_id, url, wait_timeout=wait_timeout)
         except Exception as exc:  # noqa: BLE001 - collected and reported together below
-            failed_sources.append((url, str(exc)))
+            failures.append((url, str(exc)))
             continue
         match outcome:
             case Imported(source_id=source_id):
-                ingested.append(url)
-                ingested_source_ids.append(source_id)
+                ingested_ids.append(source_id)
             case Rejected(reason=reason):
-                failed_sources.append((url, reason))
+                failures.append((url, reason))
             case _:
                 assert_never(outcome)
+    return ingested_ids, failures
 
-    if failed_sources:
-        detail = "; ".join(f"{url}: {err}" for url, err in failed_sources)
-        if len(ingested) < min_sources:
-            raise PodcastPipelineError(
-                f"only {len(ingested)} of {len(source_urls)} source(s) ingested "
-                f"(need {min_sources}); failures: {detail}"
-            )
-        print(
-            f"warning: {len(failed_sources)} source(s) failed to ingest, "
-            f"continuing with {len(ingested)}: {detail}",
-            file=sys.stderr,
+
+def check_ingest(
+    requested: int, ingested: int, failures: list[tuple[str, str]], min_sources: int
+) -> str | None:
+    """Raise if too few sources survived; otherwise return a warning line, or None."""
+    if not failures:
+        return None
+    detail = "; ".join(f"{url}: {err}" for url, err in failures)
+    if ingested < min_sources:
+        raise PodcastPipelineError(
+            f"only {ingested} of {requested} source(s) ingested "
+            f"(need {min_sources}); failures: {detail}"
         )
+    return (
+        f"warning: {len(failures)} source(s) failed to ingest, continuing with {ingested}: {detail}"
+    )
 
+
+async def _generate_and_wait(
+    client: NotebookLMClient,
+    notebook_id: str,
+    *,
+    source_ids: list[str],
+    instructions: str | None,
+    audio_format: AudioFormat,
+    audio_length: AudioLength,
+    poll_interval: float,
+    poll_timeout: float,
+) -> str:
+    """Start the audio overview and poll until it completes; return its task id."""
     status = await client.artifacts.generate_audio(
         notebook_id,
-        source_ids=ingested_source_ids or None,
+        source_ids=source_ids or None,
         instructions=instructions,
         audio_format=audio_format,
         audio_length=audio_length,
     )
-
     elapsed = 0.0
     while not status.is_complete:
         if status.is_failed:
@@ -191,16 +232,12 @@ async def build_podcast(
         await asyncio.sleep(poll_interval)
         elapsed += poll_interval
         status = await client.artifacts.poll_status(notebook_id, status.task_id)
+    return status.task_id
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    safe_title = (
-        "".join(c if c.isalnum() or c in " -_" else "_" for c in title).strip() or notebook_id
-    )
-    output_path = out_dir / f"{safe_title}.mp3"
-    downloaded = await client.artifacts.download_audio(
-        notebook_id, str(output_path), artifact_id=status.task_id
-    )
-    return Path(downloaded)
+
+def safe_filename(title: str, fallback: str) -> str:
+    """Keep letters, digits, space, hyphen and underscore; fall back when nothing is left."""
+    return "".join(c if c.isalnum() or c in " -_" else "_" for c in title).strip() or fallback
 
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:

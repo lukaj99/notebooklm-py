@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import urllib.parse
+from collections.abc import Mapping
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from podcast_source_guard import Clean, Rejected, add_paper_source, assess
 from podcast_workflow import (
     PodcastRequest,
     QualityRejected,
+    QualityResult,
     RunStage,
     RunStore,
     canonicalize_url,
@@ -34,6 +36,75 @@ GROUNDING_QUESTIONS = (
     "What is the strongest counterevidence, contradiction, or limitation in this corpus? Cite sources.",
     "What surprising, well-supported connections would make a compelling audio story? Cite sources.",
 )
+
+
+# Fixed flags for the headless Claude discovery run: budget, output and tool allowlist.
+CLAUDE_DISCOVERY_FLAGS = (
+    "--effort",
+    "ultracode",
+    "--max-budget-usd",
+    "6",
+    "--output-format",
+    "json",
+    "--no-session-persistence",
+    "--allowedTools",
+    "Workflow",
+    "Read",
+    "ToolSearch",
+    "WebFetch",
+    "mcp__claude_ai_Exa__*",
+    "mcp__claude_ai_Semantic_Scholar__*",
+    "mcp__claude_ai_Consensus__*",
+)
+
+
+def discovered_urls(
+    claude_result: Mapping[str, Any], notebook_result: Mapping[str, Any]
+) -> tuple[set[str], set[str]]:
+    """Canonical URLs found by the Claude channel and by NotebookLM research."""
+    claude_urls = {
+        canonicalize_url(source["url"])
+        for source in claude_result.get("payload", claude_result).get("sources", [])
+        if isinstance(source, dict) and isinstance(source.get("url"), str)
+    }
+    notebook_urls = {
+        canonicalize_url(source["url"])
+        for task in notebook_result["tasks"]
+        for source in task["sources"]
+        if source.get("url")
+    }
+    return claude_urls, notebook_urls
+
+
+def ledger_row(
+    source_id: str,
+    title: str | None,
+    canonical: str,
+    *,
+    sane: bool,
+    provenance: Mapping[str, Any],
+    claude_urls: set[str],
+    notebook_urls: set[str],
+) -> dict[str, Any]:
+    """One source-ledger row: which channels found it, its provenance and whether it is usable."""
+    channels = [
+        name
+        for name, urls in (("claude", claude_urls), ("notebooklm", notebook_urls))
+        if canonical in urls
+    ]
+    host = urllib.parse.urlsplit(canonical).hostname if canonical else ""
+    return {
+        "source_id": source_id,
+        "url": canonical,
+        "title": title,
+        "publisher": provenance.get("publisher") or host or source_id,
+        "channels": channels,
+        "primary": provenance.get("primary", False),
+        "evidence_tier": provenance.get("evidence_tier", "secondary_or_commentary"),
+        "side": "neutral",
+        "ready": True,
+        "sane": sane,
+    }
 
 
 def _jsonable(value: Any) -> Any:
@@ -119,39 +190,8 @@ class EvidencePodcastRunner:
     async def _execute(self) -> None:
         current = RunStage(self.store.read_json("state.json")["stage"])
         if current is RunStage.RETRYABLE_FAILURE:
-            state = self.store.read_json("state.json")
-            resume_stage = state.get("resume_stage")
-            output_file = self.store.path / f"{self.store.path.name}.mp3"
-
-            # If failed during delivery and audio already downloaded on disk:
-            if resume_stage == RunStage.DELIVERING.value and (
-                state.get("audio_path") or output_file.is_file()
-            ):
-                output = Path(state.get("audio_path") or output_file)
-                if output.is_file() and output.stat().st_size > 0:
-                    self.store.transition(RunStage.DELIVERING)
-                    await self._deliver(output)
-                    self.store.transition(RunStage.DELIVERED)
-                    return
-
-            # If failed while downloading/generating and task_id was already persisted:
-            generation_task_id = state.get("generation_task_id")
-            notebook_id = state.get("notebook_id")
-            if (
-                resume_stage in {RunStage.DOWNLOADING.value, RunStage.GENERATING.value}
-                and generation_task_id
-                and notebook_id
-            ):
-                self.store.transition(RunStage.DOWNLOADING)
-                async with NotebookLMClient.from_storage() as client:
-                    await self._download_and_deliver(
-                        client,
-                        notebook_id,
-                        generation_task_id,
-                        state.get("final_source_ids", []),
-                    )
+            if await self._resume_late_stage():
                 return
-
             self.store.transition(RunStage.DISCOVERING, retrying=True)
         elif current is RunStage.REQUESTED:
             self.store.transition(RunStage.DISCOVERING)
@@ -162,29 +202,7 @@ class EvidencePodcastRunner:
             notebook = await client.notebooks.create(self.request.prompt[:120])
             notebook_id = notebook.id
             self.store.transition(RunStage.INGESTING, notebook_id=notebook_id)
-
-            claude_task = asyncio.create_task(self._claude_discovery())
-            notebook_task = asyncio.create_task(self._notebook_discovery(client, notebook_id))
-            claude_result, notebook_result = await asyncio.gather(claude_task, notebook_task)
-            self.store.write_json("claude_discovery.json", claude_result)
-            self.store.write_json("notebooklm_research.json", notebook_result)
-
-            claude_urls = {
-                canonicalize_url(source["url"])
-                for source in claude_result.get("payload", claude_result).get("sources", [])
-                if isinstance(source, dict) and isinstance(source.get("url"), str)
-            }
-            notebook_urls = {
-                canonicalize_url(source["url"])
-                for task in notebook_result["tasks"]
-                for source in task["sources"]
-                if source.get("url")
-            }
-            remaining_quota = max(0, (self.request.max_sources + 2) - len(notebook_urls))
-            for url in sorted(claude_urls - notebook_urls)[:remaining_quota]:
-                outcome = await add_paper_source(client, notebook_id, url, wait_timeout=180)
-                if isinstance(outcome, Rejected):
-                    logger.warning("dropped source %s: %s", url, outcome.reason)
+            claude_urls, notebook_urls = await self._discover(client, notebook_id)
 
             self.store.transition(RunStage.GROUNDING)
             ledger = await self._source_ledger(client, notebook_id, claude_urls, notebook_urls)
@@ -198,46 +216,109 @@ class EvidencePodcastRunner:
             self.store.write_json("grounding.json", grounding)
 
             self.store.transition(RunStage.ADJUDICATING)
-            adjudication = await self._adjudicate(ledger, grounding)
-            critic = await self._critic(ledger, grounding, adjudication)
-            self.store.write_json("claim_matrix.json", adjudication)
-            self.store.write_json("critic.json", critic)
-            quality = evaluate_quality(
-                ledger,
-                adjudication["claims"],
-                risk=self._effective_risk(),
-                requested_format=adjudication.get("audio_format", self.request.audio_format),
-                critic=critic,
-                min_sources=self.request.min_sources,
-                max_sources=self.request.max_sources,
-            )
-            brief = adjudication["editorial_brief"]
-            self.store.write_json("editorial_brief.json", brief)
-            (self.store.path / "editorial_brief.md").write_text(brief["instructions"] + "\n")
-            os.chmod(self.store.path / "editorial_brief.md", 0o600)
-            self.store.transition(
-                RunStage.READY_TO_GENERATE,
-                final_source_ids=list(quality.source_ids),
-                audio_format=quality.audio_format,
-            )
+            quality, brief = await self._judge(ledger, grounding)
+            await self._generate(client, notebook_id, quality, brief)
 
-            self.store.transition(RunStage.GENERATING)
-            status = await client.artifacts.generate_audio(
-                notebook_id,
-                source_ids=list(quality.source_ids),
-                language=self.request.language,
-                instructions=brief["instructions"],
-                audio_format=(
-                    AudioFormat.DEBATE
-                    if quality.audio_format == "debate"
-                    else AudioFormat.DEEP_DIVE
-                ),
-                audio_length=AudioLength.LONG,
-            )
-            self.store.transition(RunStage.DOWNLOADING, generation_task_id=status.task_id)
-            await self._download_and_deliver(
-                client, notebook_id, status.task_id, list(quality.source_ids)
-            )
+    async def _resume_late_stage(self) -> bool:
+        """Resume a failed run past generation without redoing it; False if it cannot."""
+        state = self.store.read_json("state.json")
+        resume_stage = state.get("resume_stage")
+        output_file = self.store.path / f"{self.store.path.name}.mp3"
+
+        # Failed during delivery and the audio is already on disk:
+        if resume_stage == RunStage.DELIVERING.value and (
+            state.get("audio_path") or output_file.is_file()
+        ):
+            output = Path(state.get("audio_path") or output_file)
+            if output.is_file() and output.stat().st_size > 0:
+                self.store.transition(RunStage.DELIVERING)
+                await self._deliver(output)
+                self.store.transition(RunStage.DELIVERED)
+                return True
+
+        # Failed while generating or downloading and the task id was persisted:
+        generation_task_id = state.get("generation_task_id")
+        notebook_id = state.get("notebook_id")
+        if (
+            resume_stage in {RunStage.DOWNLOADING.value, RunStage.GENERATING.value}
+            and generation_task_id
+            and notebook_id
+        ):
+            self.store.transition(RunStage.DOWNLOADING)
+            async with NotebookLMClient.from_storage() as client:
+                await self._download_and_deliver(
+                    client, notebook_id, generation_task_id, state.get("final_source_ids", [])
+                )
+            return True
+        return False
+
+    async def _discover(
+        self, client: NotebookLMClient, notebook_id: str
+    ) -> tuple[set[str], set[str]]:
+        """Run both discovery channels, top up from Claude's list, return each channel's URLs."""
+        claude_result, notebook_result = await asyncio.gather(
+            self._claude_discovery(), self._notebook_discovery(client, notebook_id)
+        )
+        self.store.write_json("claude_discovery.json", claude_result)
+        self.store.write_json("notebooklm_research.json", notebook_result)
+        claude_urls, notebook_urls = discovered_urls(claude_result, notebook_result)
+        remaining_quota = max(0, (self.request.max_sources + 2) - len(notebook_urls))
+        for url in sorted(claude_urls - notebook_urls)[:remaining_quota]:
+            outcome = await add_paper_source(client, notebook_id, url, wait_timeout=180)
+            if isinstance(outcome, Rejected):
+                logger.warning("dropped source %s: %s", url, outcome.reason)
+        return claude_urls, notebook_urls
+
+    async def _judge(
+        self, ledger: list[dict[str, Any]], grounding: dict[str, Any]
+    ) -> tuple[QualityResult, dict[str, Any]]:
+        """Adjudicate claims, run the critic, gate on quality and persist the brief."""
+        adjudication = await self._adjudicate(ledger, grounding)
+        critic = await self._critic(ledger, grounding, adjudication)
+        self.store.write_json("claim_matrix.json", adjudication)
+        self.store.write_json("critic.json", critic)
+        quality = evaluate_quality(
+            ledger,
+            adjudication["claims"],
+            risk=self._effective_risk(),
+            requested_format=adjudication.get("audio_format", self.request.audio_format),
+            critic=critic,
+            min_sources=self.request.min_sources,
+            max_sources=self.request.max_sources,
+        )
+        brief = adjudication["editorial_brief"]
+        self.store.write_json("editorial_brief.json", brief)
+        (self.store.path / "editorial_brief.md").write_text(brief["instructions"] + "\n")
+        os.chmod(self.store.path / "editorial_brief.md", 0o600)
+        self.store.transition(
+            RunStage.READY_TO_GENERATE,
+            final_source_ids=list(quality.source_ids),
+            audio_format=quality.audio_format,
+        )
+        return quality, brief
+
+    async def _generate(
+        self,
+        client: NotebookLMClient,
+        notebook_id: str,
+        quality: QualityResult,
+        brief: dict[str, Any],
+    ) -> None:
+        self.store.transition(RunStage.GENERATING)
+        status = await client.artifacts.generate_audio(
+            notebook_id,
+            source_ids=list(quality.source_ids),
+            language=self.request.language,
+            instructions=brief["instructions"],
+            audio_format=(
+                AudioFormat.DEBATE if quality.audio_format == "debate" else AudioFormat.DEEP_DIVE
+            ),
+            audio_length=AudioLength.LONG,
+        )
+        self.store.transition(RunStage.DOWNLOADING, generation_task_id=status.task_id)
+        await self._download_and_deliver(
+            client, notebook_id, status.task_id, list(quality.source_ids)
+        )
 
     async def _download_and_deliver(
         self,
@@ -288,29 +369,7 @@ class EvidencePodcastRunner:
             f"Call the Workflow tool exactly once with scriptPath {str(WORKFLOW_PATH)!r} "
             f"and args {json.dumps(workflow_args)}. Return only its JSON result."
         )
-        raw = await _run_process(
-            [
-                "claude",
-                "-p",
-                prompt,
-                "--effort",
-                "ultracode",
-                "--max-budget-usd",
-                "6",
-                "--output-format",
-                "json",
-                "--no-session-persistence",
-                "--allowedTools",
-                "Workflow",
-                "Read",
-                "ToolSearch",
-                "WebFetch",
-                "mcp__claude_ai_Exa__*",
-                "mcp__claude_ai_Semantic_Scholar__*",
-                "mcp__claude_ai_Consensus__*",
-            ],
-            timeout=1_200,
-        )
+        raw = await _run_process(["claude", "-p", prompt, *CLAUDE_DISCOVERY_FLAGS], timeout=1_200)
         return _claude_result(raw)
 
     async def _notebook_discovery(
@@ -372,26 +431,17 @@ class EvidencePodcastRunner:
                 sane = _sane_fulltext(fulltext_content)
             except Exception:
                 sane = False
-            channels = []
-            if canonical in claude_urls:
-                channels.append("claude")
-            if canonical in notebook_urls:
-                channels.append("notebooklm")
-            host = urllib.parse.urlsplit(canonical).hostname if canonical else ""
             provenance = classify_source_provenance(canonical, source.title or "", fulltext_content)
             rows.append(
-                {
-                    "source_id": source.id,
-                    "url": canonical,
-                    "title": source.title,
-                    "publisher": provenance.get("publisher") or host or source.id,
-                    "channels": channels,
-                    "primary": provenance.get("primary", False),
-                    "evidence_tier": provenance.get("evidence_tier", "secondary_or_commentary"),
-                    "side": "neutral",
-                    "ready": True,
-                    "sane": sane,
-                }
+                ledger_row(
+                    source.id,
+                    source.title,
+                    canonical,
+                    sane=sane,
+                    provenance=provenance,
+                    claude_urls=claude_urls,
+                    notebook_urls=notebook_urls,
+                )
             )
         return rows
 
