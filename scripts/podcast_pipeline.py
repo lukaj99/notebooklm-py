@@ -195,7 +195,7 @@ def check_ingest(
     if ingested < min_sources:
         raise PodcastPipelineError(
             f"only {ingested} of {requested} source(s) ingested "
-            f"(need {min_sources}); failures: {detail}"
+            + f"(need {min_sources}); failures: {detail}"
         )
     return (
         f"warning: {len(failures)} source(s) failed to ingest, continuing with {ingested}: {detail}"

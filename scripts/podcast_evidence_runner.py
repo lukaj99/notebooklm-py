@@ -288,7 +288,7 @@ class EvidencePodcastRunner:
         )
         brief = adjudication["editorial_brief"]
         self.store.write_json("editorial_brief.json", brief)
-        (self.store.path / "editorial_brief.md").write_text(brief["instructions"] + "\n")
+        _ = (self.store.path / "editorial_brief.md").write_text(brief["instructions"] + "\n")
         os.chmod(self.store.path / "editorial_brief.md", 0o600)
         self.store.transition(
             RunStage.READY_TO_GENERATE,
@@ -417,7 +417,7 @@ class EvidencePodcastRunner:
         claude_urls: set[str],
         notebook_urls: set[str],
     ) -> list[dict[str, Any]]:
-        rows = []
+        rows: list[dict[str, Any]] = []
         for source in await client.sources.list(notebook_id):
             url = getattr(source, "url", "") or ""
             try:
