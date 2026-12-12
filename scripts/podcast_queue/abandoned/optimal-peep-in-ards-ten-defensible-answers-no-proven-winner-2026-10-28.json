@@ -1,0 +1,13 @@
+{
+  "topic_id": "optimal-peep-in-ards-ten-defensible-answers-no-proven-winner",
+  "title": "Optimal PEEP in ARDS: ten defensible answers, no proven winner \u2014 2026-10-28",
+  "audio_format": "deep-dive",
+  "sources": [
+    {
+      "url": "https://derangedphysiology.com/main/required-reading/respiratory-intensive-care/Chapter-133/optimal-peep-open-lung-ventilation-ards",
+      "title": "Optimal PEEP in ARDS: ten defensible answers, no proven winner",
+      "why": "Deranged Physiology chapter \u2014 the core source for this commute-pack topic (facts distilled in the deranged-commute pack, 2026-10-28)"
+    }
+  ],
+  "rationale": "Drive-time deep-dive for the Deranged Physiology commute pack: two hosts in the default Deranged Physiology style work through this core CICM-primary topic from first principles, auditing received wisdom along the way. Fact block to stay faithful to: **Source:** https://derangedphysiology.com/main/required-reading/respiratory-intensive-care/Chapter-133/optimal-peep-open-lung-ventilation-ards (built on Gattinoni et al. 2015)\n\n**Definition.** \"Optimal\" PEEP = the PEEP giving maximal oxygenation with minimal end-expiratory atelectasis *and* minimal end-inspiratory overdistension. No single method is proven optimal \u2014 the chapter lists ten defensible approaches.\n\n**Mechanism / methods.**\n1. Arbitrary high PEEP 15\u201320 (\u224816 cmH\u2082O supported by CT recruitment data) \u2014 the pragmatic default.\n2. ARDSNet PEEP/FiO\u2082 tables (oxygenation-severity titration)"
+}

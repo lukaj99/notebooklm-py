@@ -1,0 +1,13 @@
+{
+  "topic_id": "oxygenation-indices-and-the-oxyhaemoglobin-curve",
+  "title": "Oxygenation indices and the oxyhaemoglobin curve \u2014 2026-10-28",
+  "audio_format": "deep-dive",
+  "sources": [
+    {
+      "url": "https://derangedphysiology.com/main/node/2885",
+      "title": "Oxygenation indices and the oxyhaemoglobin curve",
+      "why": "Deranged Physiology chapter \u2014 the core source for this commute-pack topic (facts distilled in the deranged-commute pack, 2026-10-28)"
+    }
+  ],
+  "rationale": "Drive-time deep-dive for the Deranged Physiology commute pack: two hosts in the default Deranged Physiology style work through this core CICM-primary topic from first principles, auditing received wisdom along the way. Fact block to stay faithful to: **Source:** https://derangedphysiology.com/main/node/2885\n\n**Definition.** Tension-based indices (PAO\u2082, A\u2013a gradient, a/A ratio) locate *where* hypoxaemia comes from; the p50 (PO\u2082 at 50% saturation; normal 24\u201328 mmHg) reports *haemoglobin affinity*.\n\n**Mechanism.**\n- PAO\u2082 = FiO\u2082\u00d7713 \u2212 PaCO\u2082\u00d71.25. Normal A\u2013a gradient excludes hypoventilation as the cause; a widened gradient means V/Q mismatch, shunt, or diffusion limitation.\n- **Right shift** (\u2191p50, easier unloading): acidosis, \u2191PaCO\u2082 (Bohr), fever, \u21912,3-DPG (pregnancy, chronic hypoxia), sulphaemoglobin.\n- **Left shift** (\u2193p50, harder unloading"
+}

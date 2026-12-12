@@ -387,6 +387,20 @@ def deliver_failure(topic: Topic, error: str) -> None:
         logger.exception("ntfy failure notification failed")
 
 
+def notify_skip(reason: str) -> None:
+    """Announce a run that produced nothing, so a skip is never silent."""
+    logger.info("skipping this cycle: %s", reason)
+    try:
+        httpx.post(
+            NTFY_URL,
+            content=f"No episode this cycle: {reason}".encode(),
+            headers={"Title": b"Podcast pipeline skipped"},
+            timeout=10.0,
+        )
+    except Exception:
+        logger.exception("ntfy skip notification failed")
+
+
 def build_queue_instructions(payload: dict) -> str:
     """Build audio-overview instructions from a queue payload.
 
@@ -439,6 +453,7 @@ async def _run_from_queue(payload: dict, filename: str, state: dict) -> int:
         if filename not in legacy_list:
             legacy_list.append(filename)
         save_state(state)
+        notify_skip(f"queue file {filename} has no sources")
         return 0
 
     articles = [
@@ -543,7 +558,10 @@ async def run_once(cooldown_days: float = COOLDOWN_DAYS_DEFAULT) -> int:
         payload, filename = queued
         return await _run_from_queue(payload, filename, state)
 
-    return await _run_from_pubmed_fallback(state, cooldown_days)
+    # No researched brief is due. The PubMed fallback is deliberately not used any
+    # more: it produced medicine-only repeats while research was stalled.
+    notify_skip("no researched brief is queued")
+    return 0
 
 
 def main() -> None:

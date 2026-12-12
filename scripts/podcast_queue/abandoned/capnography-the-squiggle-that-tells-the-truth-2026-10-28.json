@@ -1,0 +1,13 @@
+{
+  "topic_id": "capnography-the-squiggle-that-tells-the-truth",
+  "title": "Capnography: the squiggle that tells the truth \u2014 2026-10-28",
+  "audio_format": "deep-dive",
+  "sources": [
+    {
+      "url": "https://derangedphysiology.com/main/node/2887",
+      "title": "Capnography: the squiggle that tells the truth",
+      "why": "Deranged Physiology chapter \u2014 the core source for this commute-pack topic (facts distilled in the deranged-commute pack, 2026-10-28)"
+    }
+  ],
+  "rationale": "Drive-time deep-dive for the Deranged Physiology commute pack: two hosts in the default Deranged Physiology style work through this core CICM-primary topic from first principles, auditing received wisdom along the way. Fact block to stay faithful to: **Source:** https://derangedphysiology.com/main/node/2887\n\n**Definition.** Time-based EtCO\u2082 waveform; shape diagnoses airway, circuit, metabolic, and perfusion events breath-by-breath.\n\n**Mechanism / patterns.**\n- **Flat trace:** dead patient / arrest, apnoea, oesophageal intubation, disconnection, complete obstruction, sampling-line block or water contamination, ETT perforation.\n- **Bronchospasm (\"shark fin\" upsloping plateau):** also mechanical obstruction, endobronchial intubation (partial), emphysema slope reversal, kinked tube.\n- **Rising baseline:** rebreathing (saturated CO\u2082 absorber); "
+}

@@ -577,3 +577,23 @@ def test_unreadable_legacy_file_is_not_recorded_and_still_migrates(tmp_path, mon
     migrated = state["processed_queue"]["legacy-2026-08-13.json"]
     assert migrated["migrated_from_legacy"] is True
     assert migrated["content_hash"] == podcast_researcher.compute_payload_hash(payload)
+
+
+def test_run_once_without_a_brief_notifies_and_skips(monkeypatch, tmp_path):
+    """No queued brief means one skip notification and exit 0, never the PubMed fallback."""
+    import asyncio
+
+    import podcast_researcher
+
+    monkeypatch.setattr(podcast_researcher, "sync_queue_repo", lambda: tmp_path)
+    monkeypatch.setattr(podcast_researcher, "STATE_PATH", tmp_path / "state.json")
+    skips: list[str] = []
+    monkeypatch.setattr(podcast_researcher, "notify_skip", skips.append)
+
+    async def no_fallback(*_args, **_kwargs):
+        raise AssertionError("PubMed fallback must not run")
+
+    monkeypatch.setattr(podcast_researcher, "_run_from_pubmed_fallback", no_fallback)
+
+    assert asyncio.run(podcast_researcher.run_once()) == 0
+    assert skips == ["no researched brief is queued"]

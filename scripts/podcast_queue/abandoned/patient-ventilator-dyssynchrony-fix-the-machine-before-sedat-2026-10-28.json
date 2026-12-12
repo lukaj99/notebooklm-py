@@ -1,0 +1,13 @@
+{
+  "topic_id": "patient-ventilator-dyssynchrony-fix-the-machine-before-sedat",
+  "title": "Patient\u2013ventilator dyssynchrony: fix the machine before sedating the human \u2014 2026-10-28",
+  "audio_format": "deep-dive",
+  "sources": [
+    {
+      "url": "https://derangedphysiology.com/main/required-reading/respiratory-intensive-care/Chapter-627/patient-ventilator-dyssynchrony",
+      "title": "Patient\u2013ventilator dyssynchrony: fix the machine before sedating the human",
+      "why": "Deranged Physiology chapter \u2014 the core source for this commute-pack topic (facts distilled in the deranged-commute pack, 2026-10-28)"
+    }
+  ],
+  "rationale": "Drive-time deep-dive for the Deranged Physiology commute pack: two hosts in the default Deranged Physiology style work through this core CICM-primary topic from first principles, auditing received wisdom along the way. Fact block to stay faithful to: **Source:** https://derangedphysiology.com/main/required-reading/respiratory-intensive-care/Chapter-627/patient-ventilator-dyssynchrony\n\n**Definition.** Patient neural timing/demand mismatched to ventilator delivery \u2192 \u2191work of breathing, distress, and worse outcomes (longer ventilation/ICU stay; Kyo et al. 2021 association with mortality).\n\n**Mechanism / taxonomy.**\n- **Wasted/ineffective efforts:** trigger too insensitive, inadequate flow, or auto-PEEP the patient cannot overcome (inspiration against a closed valve; failed exhalation against a closed expiratory valve).\n- **Auto-triggering:** "
+}

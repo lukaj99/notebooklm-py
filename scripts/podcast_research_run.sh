@@ -40,8 +40,10 @@ notify() {
 # Never research on top of uncommitted work — this script commits and pushes,
 # and sweeping up someone else's in-progress changes would be worse than
 # skipping a cycle.
-if [[ -n "$(git status --porcelain)" ]]; then
-  echo "working tree dirty, skipping this cycle" >&2
+# Untracked files are ignored: this script only ever stages its own queue file.
+# A skip is announced, because a silent exit 0 hid a 70-day stall (Oct-Dec 2026).
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+  notify "Podcast research skipped" "Tracked changes in ${REPO}; research skipped this cycle."
   exit 0
 fi
 
