@@ -11,7 +11,7 @@ Producers (either may commit a file here; they don't coordinate):
    workflow (four domain-specific research lenses → adversarial per-source
    verification → editorial curation), and writes the file via
    `scripts/podcast_queue_writer.py`. Covers every domain, medical and not.
-2. **Cloud routine** — `scripts/podcast_researcher_agent.md`, medicine only.
+2. ~~Cloud routine~~ — retired 2026-12-12 (see `scripts/podcast_researcher_agent.md`).
 
 Consumer: the local orchestrator `scripts/podcast_researcher.py`
 (`podcast-pipeline.timer`, 06:15 daily) on arch-vps.
