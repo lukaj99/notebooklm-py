@@ -82,7 +82,10 @@ EOF
 ALLOWED_TOOLS=(
   Workflow Read ToolSearch WebFetch TodoWrite
   "mcp__claude_ai_Exa__*" "mcp__claude_ai_Semantic_Scholar__*"
-  "mcp__claude_ai_Consensus__*" "mcp__claude_ai_Stealth_Scraper__*"
+  "mcp__claude_ai_PubMed__*" "mcp__claude_ai_UpToDate__*"
+  "mcp__claude_ai_OpenAthens__oa_resolve"
+  "mcp__stealth-scraper__scrape_markdown" "mcp__stealth-scraper__find_paper"
+  "mcp__stealth-scraper__resolve_citation" "mcp__stealth-scraper__scholar_search"
 )
 
 if ! claude -p "$PROMPT" --allowedTools "${ALLOWED_TOOLS[@]}" >"$LOG" 2>&1; then
